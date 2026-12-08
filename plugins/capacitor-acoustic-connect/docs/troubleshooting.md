@@ -28,11 +28,11 @@ Capacitor's template does not list. Add it to `allprojects.repositories` in the 
 **`uses-sdk:minSdkVersion 24 cannot be smaller than version 26`.** Set `minSdkVersion = 26` in
 `android/variables.gradle`.
 
-**`connectSdkVersion '…' is outside the supported Connect Android range`.** The build accepts `[11.0.21, 12.0.0)` and
-a real version number, not `+` or `latest`. Set `-PconnectSdkVersion=x.y.z`, or leave it out.
+**`connectSdkVersion '…' is outside the supported Connect Android range`.** The build accepts a version in `[11.0.21, 12.0.0)`,
+or a range `[low, high)` inside it, not `+` or `latest`. Set `-PconnectSdkVersion=x.y.z`, or leave it out.
 
 **`useRelease is true but the Connect Android SDK version '…' is a beta`.** `useRelease` is `true` by default and
-rejects every `-beta` version; the plugin's default is a release, so this comes from a beta you pinned. Pin a release version, leave
+rejects every `-beta` version; the plugin's default takes releases only, so this comes from a beta you pinned. Pin a release version, leave
 `androidVersion` out, or set `useRelease` to `false`.
 
 **Push does not start; the log says `pushEnabled is true but the push transport … is not in the app`.** The Android

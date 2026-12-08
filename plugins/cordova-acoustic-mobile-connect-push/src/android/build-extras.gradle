@@ -84,9 +84,10 @@ if (useRelease) {
 def connectSdkArtifact = pushEnabled ? "io.github.go-acoustic:connect-push-fcm" : "io.github.go-acoustic:connect"
 
 // AndroidVersion in ConnectConfig.json takes precedence over the Cordova
-// preference and the default pin. The default is a release from Maven Central; with
-// useRelease false it is a beta, which only the GitHub-hosted tree carries.
-def defaultSdkVersion = project.hasProperty("connectSdkVersion") ? project.connectSdkVersion : (useRelease ? "11.2.7" : "11.2.10-beta")
+// preference and the default. The default is a range up to the next major, so a new 11.x
+// SDK needs no plugin release: the newest release from Maven Central, or with useRelease
+// false the newest of those and the betas only the GitHub-hosted tree carries.
+def defaultSdkVersion = project.hasProperty("connectSdkVersion") ? project.connectSdkVersion : (useRelease ? "[11.2.7, 12.0.0)" : "[11.2.10-beta, 12.0.0)")
 def connectSdkVersion
 if (!androidVersion.isEmpty()) {
     if (androidVersion ==~ /\d+\.\d+\.\d+(-[A-Za-z0-9._-]+)?/) {
@@ -104,7 +105,7 @@ if (!androidVersion.isEmpty()) {
 // fixed-version dependency request is still resolved through componentSelection.
 // Left unchecked, that combination fails with a generic "could not resolve
 // dependency" error with no indication of why. Fail fast with an actionable message
-// instead. Under useRelease the plugin's default is a release build, so this only fires
+// instead. Under useRelease the plugin's default is a range of releases, so this only fires
 // for an explicit beta pin (AndroidVersion in ConnectConfig.json or -PconnectSdkVersion).
 if (useRelease && connectSdkVersion.endsWith('-beta')) {
     throw new GradleException(

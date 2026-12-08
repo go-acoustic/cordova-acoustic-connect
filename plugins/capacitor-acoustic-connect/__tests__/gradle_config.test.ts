@@ -51,9 +51,15 @@ describeIfJava('android/build.gradle configuration', () => {
     expect(gradle(['-PacousticUseRelease=false', '-PconnectSdkVersion=11.1.10-beta']).status).toBe(0);
   });
 
-  it('pins the 11.2.7 release by default', () => {
+  it('takes the newest 11.x from the 11.2.7 release on by default', () => {
     expect(fs.readFileSync(path.join(androidDir, 'build.gradle'), 'utf8')).toContain(
-      "acousticConfigVersion ?: '11.2.7'",
+      "acousticConfigVersion ?: '[11.2.7, 12.0.0)'",
+    );
+  });
+
+  it('rejects the betas in the app too, which resolves the default range with its own repositories', () => {
+    expect(fs.readFileSync(path.join(androidDir, 'build.gradle'), 'utf8')).toMatch(
+      /if \(acousticUseRelease\) \{\s*rootProject\.allprojects \{\s*configurations\.matching \{ it\.state == Configuration\.State\.UNRESOLVED \}\.all \{\s*resolutionStrategy\.componentSelection\.all/,
     );
   });
 
@@ -106,6 +112,25 @@ describeIfJava('android/build.gradle configuration', () => {
       expect(r.status).not.toBe(0);
       expect(r.stderr).toMatch(new RegExp(`'${version}' is outside the supported Connect Android range`));
       expect(r.stderr).toMatch(/\[11\.0\.21, 12\.0\.0\)/);
+    });
+
+    it.each(['[11.2.7, 12.0.0)', '[11.0.21,11.5.0)', '[11.2.10-beta, 12.0.0)'])('accepts the range %s', (range) => {
+      expect(gradle(['-PacousticUseRelease=false', `-PconnectSdkVersion=${range}`]).status).toBe(0);
+    });
+
+    it.each([
+      '[11.2.7, 12.0.1)',
+      '[11.0.20, 12.0.0)',
+      '[11.2.7, 13.0.0)',
+      '[11.2.7, 12.0.0-rc9)',
+      '[11.2.7, 12.0.0]',
+      '[11.2.7,)',
+      '[11.x, 12.0.0)',
+      '(11.2.7, 12.0.0)',
+    ])('rejects the range %s and names the supported one', (range) => {
+      const r = gradle([`-PconnectSdkVersion=${range}`]);
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toMatch(/is outside the supported Connect Android range \[11\.0\.21, 12\.0\.0\)/);
     });
 
     it('treats an empty pin as not set and uses the default', () => {

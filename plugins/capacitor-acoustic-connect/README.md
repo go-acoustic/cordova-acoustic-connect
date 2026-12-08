@@ -35,8 +35,8 @@ and in `android/variables.gradle`: `minSdkVersion = 26`.
 
 Analytics needs no Firebase. For push, set `pushEnabled: true` in the plugin config, add your
 `google-services.json`, then run `npx cap sync` and rebuild: the build then uses the push artifact and
-Firebase Messaging. The plugin pins Connect Android `11.2.7`, a release;
-override it with `androidVersion` in the plugin block of `capacitor.config`, or with the Gradle property `connectSdkVersion` (`-PconnectSdkVersion=...`,
+Firebase Messaging. The plugin takes the newest Connect Android 11.x release from `11.2.7` on (`[11.2.7, 12.0.0)`);
+pin a version with `androidVersion` in the plugin block of `capacitor.config`, or with the Gradle property `connectSdkVersion` (`-PconnectSdkVersion=...`,
 `gradle.properties` or `variables.gradle`), which wins.
 The Firebase BOM version used for push is `firebaseBomVersion`, set the same way. Unless `useRelease` is `false` the
 build rejects `-beta` SDK versions, so pin a release version, or set `useRelease: false`.
@@ -102,7 +102,7 @@ const state = await AcousticConnect.push.getPermissionState(); // true, false, o
 screen of the page (a tab, a route, a view inside one) as it is entered and left: when the user moves on, log the LOAD of
 the next screen, with the screen left as referrer, then the UNLOAD of the screen left, with the referrer it was entered with.
 Load first: on Android the SDK refuses an UNLOAD of the current screen. On Android the pattern needs the Connect Android SDK
-11.1.12-beta or later (the release 11.2.7, the plugin's default, has it): before it an UNLOAD renamed the current screen to
+11.1.12-beta or later (the plugin's default, 11.2.7 or later, has it): before it an UNLOAD renamed the current screen to
 the one left, and a LOAD of the screen just left was dropped as a repeat.
 
 ```ts

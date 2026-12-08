@@ -63,8 +63,9 @@ ext {
     androidxEspressoCoreVersion = project.hasProperty('androidxEspressoCoreVersion') ? rootProject.ext.androidxEspressoCoreVersion : '3.7.0'
     // The Connect Android SDK: -PconnectSdkVersion=..., gradle.properties or ext in the app's variables.gradle, else androidVersion of the plugin
     // block (the Cordova plugin's AndroidVersion), else the plugin's default. A version written wrongly stops the build, not
-    // gets ignored: the app would ship a SDK it did not ask for.
-    connectSdkVersion = rootProject.findProperty('connectSdkVersion') ?: (acousticConfigVersion ?: '11.2.7')
+    // gets ignored: the app would ship a SDK it did not ask for. The default is a range up to the next major, so a new 11.x
+    // SDK needs no plugin release: the newest release, or with useRelease off also the newest beta.
+    connectSdkVersion = rootProject.findProperty('connectSdkVersion') ?: (acousticConfigVersion ?: '[11.2.7, 12.0.0)')
     // -PfirebaseBomVersion=..., gradle.properties or ext in the app's variables.gradle
     firebaseBomVersion = rootProject.findProperty('firebaseBomVersion') ?: '33.7.0'
     androidxCoreKTXVersion = project.hasProperty('androidxCoreKTXVersion') ? rootProject.ext.androidxCoreKTXVersion : '1.17.0'
@@ -72,15 +73,30 @@ ext {
 
 // The Connect Android versions this plugin has been run against: from 11.0.21-beta, the oldest checked, up to
 // but not including the next major. A pin outside it, or one that is not a version at all (a dynamic `+` would
-// float past the upper bound), stops the build here instead of failing later in the SDK.
+// float past the upper bound), stops the build here instead of failing later in the SDK. A range written like the
+// default, [low, high), passes when both its bounds are inside and high is a plain x.y.z: Gradle leaves the pre-releases
+// of such a bound out (12.0.0-beta), but not those below a bound with a suffix (12.0.0-rc9 takes 12.0.0-rc1).
 def acousticMinVersion = [11, 0, 21]
 def acousticMaxVersionExclusive = [12, 0, 0]
 def acousticSupportedRange = "[${acousticMinVersion.join('.')}, ${acousticMaxVersionExclusive.join('.')})"
-def acousticVersionParts = (connectSdkVersion.toString() =~ /^(\d+)\.(\d+)\.(\d+)/).with { it.find() ? [it.group(1), it.group(2), it.group(3)]*.toInteger() : null }
+def acousticVersionParts = { String version -> (version =~ /^(\d+)\.(\d+)\.(\d+)/).with { it.find() ? [it.group(1), it.group(2), it.group(3)]*.toInteger() : null } }
 def acousticCompare = { List a, List b -> [a, b].transpose().collect { x, y -> x <=> y }.find { it != 0 } ?: 0 }
-if (acousticVersionParts == null ||
-        acousticCompare(acousticVersionParts, acousticMinVersion) < 0 ||
-        acousticCompare(acousticVersionParts, acousticMaxVersionExclusive) >= 0) {
+def acousticRange = connectSdkVersion.toString() =~ /^\[\s*([^,\s]+)\s*,\s*([^,\s]+)\s*\)$/
+def acousticSupported
+if (acousticRange.matches()) {
+    def low = acousticVersionParts(acousticRange.group(1))
+    def high = acousticRange.group(2) ==~ /\d+\.\d+\.\d+/ ? acousticVersionParts(acousticRange.group(2)) : null
+    acousticSupported = low != null && high != null &&
+        acousticCompare(low, acousticMinVersion) >= 0 &&
+        acousticCompare(high, acousticMaxVersionExclusive) <= 0 &&
+        acousticCompare(low, high) <= 0
+} else {
+    def parts = acousticVersionParts(connectSdkVersion.toString())
+    acousticSupported = parts != null &&
+        acousticCompare(parts, acousticMinVersion) >= 0 &&
+        acousticCompare(parts, acousticMaxVersionExclusive) < 0
+}
+if (!acousticSupported) {
     throw new GradleException(
         "AcousticConnect: connectSdkVersion '${connectSdkVersion}' is outside the supported Connect Android range " +
         "${acousticSupportedRange}. Set a version in that range with -PconnectSdkVersion=x.y.z (or in gradle.properties " +
@@ -234,12 +250,16 @@ repositories {
     }
 }
 
+// On every project of the build, not only this one: the app resolves its classpath with its own repositories and rules,
+// and an app that lists the Maven tree of the betas would otherwise take the newest beta in the default range.
 if (acousticUseRelease) {
-    configurations.all {
-        resolutionStrategy.componentSelection.all { selection ->
-            // tealeaf and eocore are version-locked to connect's own release line, so no module is exempt.
-            if (selection.candidate.group == 'io.github.go-acoustic' && selection.candidate.version.endsWith('-beta')) {
-                selection.reject("useRelease is true: rejecting beta version ${selection.candidate.version}")
+    rootProject.allprojects {
+        configurations.matching { it.state == Configuration.State.UNRESOLVED }.all {
+            resolutionStrategy.componentSelection.all { selection ->
+                // tealeaf and eocore are version-locked to connect's own release line, so no module is exempt.
+                if (selection.candidate.group == 'io.github.go-acoustic' && selection.candidate.version.endsWith('-beta')) {
+                    selection.reject("useRelease is true: rejecting beta version ${selection.candidate.version}")
+                }
             }
         }
     }

@@ -8,7 +8,7 @@ Breaking changes
   default. `useRelease` in the plugin block is `true` when you leave it out (it
   was `false`): iOS takes the `AcousticConnect` pod 2.3.4 or later, from the
   Acoustic spec repo, not the `AcousticConnectDebug` beta pod, and Android takes
-  the Connect Android SDK 11.2.7 from Maven Central only (it was 11.1.17, with
+  the Connect Android SDK 11.2.7 or a later 11.x from Maven Central only (it was 11.1.17, with
   the Maven tree of the betas also listed). The release floor on iOS is now
   2.3.4, the first release with the functions that log taps and gestures on
   page elements (it was 2.1.51, which has none). With `useRelease` true the
@@ -33,6 +33,8 @@ Breaking changes
 
 New features
 
+- Android: the plugin now picks up the newest 11.x Connect Android SDK by
+  default, from 11.2.7 on. Set `androidVersion` to keep one version
 - Tested on iOS 27.0 and Android 17 (API 37): end-to-end tests ran on 1.2.0
   on an iOS 27.0 simulator and on an Android 17 emulator, the latter with
   Connect Android SDK 11.2.1-beta, not the plugin's default. They found no
@@ -46,7 +48,7 @@ New features
   nearest element with one), its kind and its position. The plugin's page
   script listens in the app's main frame only, passively, and reads no text or
   field value. Android needs the Connect Android SDK 11.1.39-beta or later,
-  which the default 11.2.7 is; an `androidVersion` below it logs nothing. iOS
+  which the default, 11.2.7 or later, is; an `androidVersion` below it logs nothing. iOS
   needs the Connect iOS SDK 2.2.35 or later: the `AcousticConnect` pod 2.3.4 or
   later, which CocoaPods takes by default, the `AcousticConnectDebug` pod with
   `useRelease: false`, and the beta npm package on Swift Package Manager. The
@@ -104,7 +106,7 @@ Bug fixes
   `logScreenViewContextLoad` when it is entered and
   `logScreenViewContextUnload` when it is left, the LOAD of the next screen
   first, as the sample apps now do. On Android this needs the Connect Android
-  SDK 11.1.12-beta or later; the default, 11.2.7, has it
+  SDK 11.1.12-beta or later; the default, 11.2.7 or later, has it
 
 Our environment for this release
 
@@ -116,7 +118,7 @@ Our environment for this release
   the beta package; the release build 2.1.51 or newer in the public package on
   Swift Package Manager); also tested on iOS 27.0 (simulator,
   run with Xcode 27)
-- Android minSdk 26, SDK 36 (Connect Android SDK 11.2.7); also tested on
+- Android minSdk 26, SDK 36 (Connect Android SDK 11.2.7 or later by default); also tested on
   API 37 (Android 17, emulator) with Connect Android SDK 11.2.1-beta
 
 Known issues
