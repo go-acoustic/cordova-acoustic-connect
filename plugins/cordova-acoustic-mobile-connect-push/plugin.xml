@@ -9,7 +9,7 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
 -->
 <plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
         id="co.acoustic.connect.push"
-        version="1.2.2">
+        version="1.2.3">
 
     <name>Acoustic Connect Cordova Plugin</name>
     <author>Acoustic</author>
@@ -115,7 +115,7 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
                 <source url="https://cdn.cocoapods.org/" />
             </config>
             <pods use-frameworks="true">
-                <pod name="AcousticConnectDebug" spec=">= 2.2.35" />
+                <pod name="AcousticConnect" spec=">= 2.3.4" />
             </pods>
         </podspec>
     </platform>

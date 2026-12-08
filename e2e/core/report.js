@@ -139,6 +139,24 @@ function buildReport(r) {
     lines.push('');
     (r.reverted && r.reverted.length ? r.reverted : ['nothing to revert']).forEach(function (x) { lines.push('- ' + x); });
     lines.push('');
+
+    if (r.failedStep) {
+        const s = r.failedStep;
+        lines.push('## Output of the failed step');
+        lines.push('');
+        lines.push(s.step + ': `' + s.command + '` exited ' + s.code + '.');
+        lines.push('');
+        [['stdout', s.stdout], ['stderr', s.stderr]].forEach(function (pair) {
+            const runs = String(pair[1] || '').match(/`+/g) || [];
+            const fence = '`'.repeat(Math.max(3, 1 + runs.reduce(function (n, x) { return Math.max(n, x.length); }, 0)));
+            lines.push(pair[0] + ':');
+            lines.push('');
+            lines.push(fence);
+            lines.push(String(pair[1] || '').replace(/\n+$/, ''));
+            lines.push(fence);
+            lines.push('');
+        });
+    }
     return lines.join('\n');
 }
 

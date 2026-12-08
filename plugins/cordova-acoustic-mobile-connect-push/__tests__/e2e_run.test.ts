@@ -794,6 +794,133 @@ describe('runE2E failure handling', () => {
         expect(files['/out/results-android.md']).toContain('build failed');
     });
 
+    describe('a plugin install that fails in pod install (build #227)', () => {
+        const POD_ERROR = [
+            "Failed to install 'co.acoustic.connect.push': Error: Command failed with exit code 31: pod install --verbose",
+            'Analyzing dependencies',
+            '[!] Found multiple specifications for `AcousticConnectDebug (2.2.37)`:',
+            '- /h/.cocoapods/repos/go-acoustic-podspecs/AcousticConnectDebug/2.2.37/AcousticConnectDebug.podspec.json',
+            '[!] CocoaPods could not find compatible versions for pod "AcousticConnectDebug":',
+            '  In Podfile:',
+            '    AcousticConnectDebug (= 9.9.9)',
+            '',
+            'None of your spec sources contain a spec satisfying the dependency: `AcousticConnectDebug (= 9.9.9)`.',
+            '',
+            "/g/gems/molinillo-0.8.0/lib/molinillo/resolution.rb:317:in `raise_error_unless_state'",
+            "<internal:kernel>:90:in `tap'",
+            "/g/gems/cocoapods-1.17.0/bin/pod:55:in `<top (required)>'",
+            "/g/bin/pod:25:in `load'",
+            "/g/bin/pod:25:in `<main>'",
+        ].join('\n');
+
+        const failingInstall = (stdout: string, stderr: string) => {
+            const made = makeDeps();
+            const base = made.deps.exec;
+            made.deps.exec = jest.fn(async (cmd: string, args: string[]) => {
+                if ([cmd, ...args].join(' ').startsWith('cordova plugin add')) return { code: 1, stdout, stderr };
+                return base(cmd, args);
+            });
+            return made;
+        };
+
+        it('names the command that exited and the pod command under it, each with its code', async () => {
+            const { deps, files } = failingInstall('', POD_ERROR);
+            await runner.runE2E(RUN_OPTS, deps);
+            expect(files['/out/results-android.md']).toContain('plugin install failed: cordova exited 1 (pod install --verbose exited 31): ');
+        });
+
+        it('puts the pod error with the lines under it ahead of the last lines in the note', async () => {
+            const { deps, files } = failingInstall('', POD_ERROR);
+            await runner.runE2E(RUN_OPTS, deps);
+            const note = report.failureLines(files['/out/results-android.md'])[0];
+            expect(note).toContain('[!] CocoaPods could not find compatible versions for pod "AcousticConnectDebug": In Podfile: AcousticConnectDebug (= 9.9.9) ' +
+                'None of your spec sources contain a spec satisfying the dependency: `AcousticConnectDebug (= 9.9.9)`.');
+            expect(note).toContain('[!] Found multiple specifications');
+            expect(note.indexOf('could not find compatible versions')).toBeLessThan(note.indexOf('last lines: '));
+            expect(note).not.toContain('Failed to install');
+        });
+
+        it('reads the pod error from stdout as well, and names it once when both streams carry it', async () => {
+            const { deps, files } = failingInstall(POD_ERROR, 'Command failed with exit code 31: pod install --verbose\n' + POD_ERROR);
+            await runner.runE2E(RUN_OPTS, deps);
+            const note = report.failureLines(files['/out/results-android.md'])[0];
+            expect(note.split('could not find compatible versions').length).toBe(2);
+            expect(note.split('pod install --verbose exited 31').length).toBe(2);
+        });
+
+        it('puts the whole output of the step into the report and hands it back for the console', async () => {
+            const { deps, files } = failingInstall('Installing "co.acoustic.connect.push" for ios', POD_ERROR);
+            const result = await runner.runE2E(RUN_OPTS, deps);
+            const md = files['/out/results-android.md'];
+            expect(md).toContain('## Output of the failed step');
+            expect(md).toContain('plugin install: `cordova plugin add');
+            expect(md).toContain("/g/bin/pod:25:in `<main>'");
+            expect(md).toContain('Installing "co.acoustic.connect.push" for ios');
+            expect(result.failedStep).toEqual(expect.objectContaining({ step: 'plugin install', code: 1, stderr: POD_ERROR }));
+        });
+
+        it('reads a colored, CRLF pod error the same way', async () => {
+            const { deps, files } = failingInstall('', POD_ERROR.replace('[!] CocoaPods', '\u001b[31m[!] CocoaPods').replace(/\n/g, '\r\n'));
+            await runner.runE2E(RUN_OPTS, deps);
+            const note = report.failureLines(files['/out/results-android.md'])[0];
+            expect(note).toContain('cordova exited 1 (pod install --verbose exited 31): ');
+            expect(note).toContain('[!] CocoaPods could not find compatible versions for pod "AcousticConnectDebug": In Podfile: AcousticConnectDebug (= 9.9.9)');
+            expect(note).not.toContain('\r');
+            expect(note.indexOf('could not find compatible versions')).toBeLessThan(note.indexOf('last lines: '));
+        });
+
+        it('keeps the last lines next to the pod lines, so a build that fails after a pod install with only warnings still shows its error', async () => {
+            const { deps, files } = makeDeps();
+            const base = deps.exec;
+            deps.exec = jest.fn(async (cmd: string, args: string[]) => {
+                if ([cmd, ...args].join(' ').startsWith('cordova build')) {
+                    return { code: 1, stdout: '[!] AcousticConnectDebug has added 1 script phase.\nPod installation complete!', stderr: 'error: no such module\n** BUILD FAILED **' };
+                }
+                return base(cmd, args);
+            });
+            await runner.runE2E(RUN_OPTS, deps);
+            const note = report.failureLines(files['/out/results-android.md'])[0];
+            expect(note).toContain('[!] AcousticConnectDebug has added 1 script phase.');
+            expect(note).toContain('last lines: error: no such module | ** BUILD FAILED **');
+        });
+
+        it('names a pod command that a plugin hook ran and that failed (execSync gives no exit code)', async () => {
+            const { deps, files } = failingInstall('', 'Error: Command failed: pod install --repo-update\n[!] Unable to find a specification');
+            await runner.runE2E(RUN_OPTS, deps);
+            expect(files['/out/results-android.md']).toContain('plugin install failed: cordova exited 1 (pod install --repo-update failed): [!] Unable to find a specification');
+        });
+
+        it('keeps the last lines of a failure that has no pod error', async () => {
+            const { deps, files } = failingInstall('', 'one\ntwo\nthree\nfour');
+            await runner.runE2E(RUN_OPTS, deps);
+            expect(files['/out/results-android.md']).toContain('plugin install failed: cordova exited 1: two | three | four');
+        });
+
+        it('keeps at most 12 lines of a pod error block', async () => {
+            const details = Array.from({ length: 20 }, (_, i) => 'detail ' + (i + 1));
+            const { deps, files } = failingInstall('', ['[!] Long error'].concat(details).join('\n'));
+            await runner.runE2E(RUN_OPTS, deps);
+            const note = report.failureLines(files['/out/results-android.md'])[0];
+            expect(note).toContain('[!] Long error ' + details.slice(0, 11).join(' ') + ' | last lines: detail 18 | detail 19 | detail 20');
+            expect(note).not.toContain('detail 12');
+        });
+
+        it('fences an output that holds backticks with a longer fence', () => {
+            const md = report.buildReport({
+                platform: 'ios', phase: 'default', verdict: 'INCONCLUSIVE', startedAt: 't', env: {}, evaluation: null, messageCount: 0, notes: ['x'],
+                failedStep: { step: 'build', command: 'cordova build ios', code: 65, stdout: 'a ``` b', stderr: '' },
+            });
+            expect(md).toContain('````\na ``` b\n````');
+        });
+    });
+
+    it('has no output section when no step failed', async () => {
+        const { deps, files } = makeDeps();
+        const result = await runner.runE2E(RUN_OPTS, deps);
+        expect(files['/out/results-android.md']).not.toContain('## Output of the failed step');
+        expect(result.failedStep).toBeNull();
+    });
+
     it('restores even when a step throws', async () => {
         const { deps, calls } = makeDeps();
         const base = deps.exec;
