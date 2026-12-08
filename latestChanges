@@ -58,6 +58,8 @@ Bug fixes
 
 - iOS: the plugin defaults to the GA native SDK again, `AcousticConnect` 2.3.4
   or later
+- iOS: re-adding the plugin to an app with `"useRelease": false` no longer
+  fails with "frameworks with conflicting names" from `pod install`
 - Android: the default Connect Android SDK is now 11.2.7 or a later 11.x release (it was
   11.1.17), and 11.2.10-beta or later with `useRelease: false`. It brings the SDK's fix for an app that read as backgrounded while on screen
   and stopped posting (found in a Jetpack Compose app), and the SDK no longer
