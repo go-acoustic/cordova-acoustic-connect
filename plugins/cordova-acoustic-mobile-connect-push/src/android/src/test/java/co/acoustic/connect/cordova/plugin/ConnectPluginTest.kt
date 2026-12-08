@@ -906,9 +906,9 @@ class ConnectPluginTest {
     }
 
     @Test
-    fun parseNativeConfig_missingKeys_defaultToFalseAndNull() {
+    fun parseNativeConfig_missingKeys_defaultToReleaseAndNull() {
         val config = plugin.parseNativeConfig("{}")
-        assertFalse(config.useRelease)
+        assertTrue(config.useRelease)
         assertFalse(config.killSwitchEnabled)
         assertEquals(null, config.killSwitchUrl)
         assertEquals(null, config.locationLoggingEnabled)
@@ -946,7 +946,7 @@ class ConnectPluginTest {
     @Test
     fun parseNativeConfig_malformedJson_defaultsSafely_doesNotThrow() {
         val config = plugin.parseNativeConfig("{not json")
-        assertFalse(config.useRelease)
+        assertTrue(config.useRelease)
         assertFalse(config.killSwitchEnabled)
         assertEquals(null, config.killSwitchUrl)
     }

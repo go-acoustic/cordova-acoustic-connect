@@ -207,10 +207,10 @@ describe('escapeValue — special characters in property values', () => {
 });
 
 describe('AcousticConnectNativeConfig.json generation (useRelease, both platforms)', () => {
-    it('defaults useRelease to false when omitted', () => {
+    it('defaults useRelease to true when omitted', () => {
         writeConfig(tmpDir, { Connect: { ...VALID_CONFIG.Connect } });
         hook(makeContext(tmpDir));
-        expect(readNativeConfig(tmpDir).useRelease).toBe(false);
+        expect(readNativeConfig(tmpDir).useRelease).toBe(true);
     });
 
     it('writes useRelease=false explicitly', () => {

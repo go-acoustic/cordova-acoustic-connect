@@ -1071,7 +1071,7 @@ class ConnectPlugin : CordovaPlugin() {
                 .use { it.readText() }
             parseNativeConfig(json)
         } catch (t: Throwable) {
-            NativeConfig(useRelease = false, killSwitchEnabled = false, killSwitchUrl = null)
+            NativeConfig(useRelease = true, killSwitchEnabled = false, killSwitchUrl = null)
         }
     }
 
@@ -1083,7 +1083,7 @@ class ConnectPlugin : CordovaPlugin() {
             val obj = JSONObject(json)
             NativeConfig(
                 pushEnabled = obj.optBoolean("pushEnabled", true),
-                useRelease = obj.optBoolean("useRelease", false),
+                useRelease = obj.optBoolean("useRelease", true),
                 killSwitchEnabled = obj.optBoolean("killSwitchEnabled", false),
                 killSwitchUrl = obj.optString("killSwitchUrl", "").ifBlank { null },
                 locationLoggingEnabled = if (obj.has("locationLoggingEnabled") && !obj.isNull("locationLoggingEnabled")) {
@@ -1098,7 +1098,7 @@ class ConnectPlugin : CordovaPlugin() {
                 }
             )
         } catch (t: Throwable) {
-            NativeConfig(useRelease = false, killSwitchEnabled = false, killSwitchUrl = null)
+            NativeConfig(useRelease = true, killSwitchEnabled = false, killSwitchUrl = null)
         }
     }
 

@@ -83,7 +83,7 @@ public class AcousticConnectPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let connect = self?.connect else {
                 return reply.reject(code: "ACOUSTIC_INTERNAL_ERROR",
                                     message: "The Acoustic Connect iOS SDK is not linked: with CocoaPods run pod install, which adds the "
-                                        + "AcousticConnectDebug pod (AcousticConnect with useRelease); with Swift Package Manager resolve the "
+                                        + "AcousticConnect pod (AcousticConnectDebug with useRelease: false); with Swift Package Manager resolve the "
                                         + "plugin's Swift package, which brings ConnectDebug-SP (Connect-SP in the public package)")
             }
             await body(connect, options, reply)

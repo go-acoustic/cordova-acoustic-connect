@@ -13,8 +13,10 @@ Requires Capacitor 8, Node 22 or newer.
 
 ### Android
 
-The Connect Android SDK betas are published to a Maven tree that Capacitor's template does not list,
-and the SDK needs `minSdkVersion` 26 (the template has 24). In the app's `android/build.gradle`:
+The plugin builds on the GA Connect Android SDK from Maven Central by default (`useRelease` is `true`), which needs no
+extra repository. The Connect Android SDK betas, which `useRelease: false` opts into, are published to a Maven tree that
+Capacitor's template does not list. The SDK needs `minSdkVersion` 26 (the template has 24). With `useRelease: false`, in the
+app's `android/build.gradle`:
 
 ```groovy
 allprojects {
@@ -33,11 +35,11 @@ and in `android/variables.gradle`: `minSdkVersion = 26`.
 
 Analytics needs no Firebase. For push, set `pushEnabled: true` in the plugin config, add your
 `google-services.json`, then run `npx cap sync` and rebuild: the build then uses the push artifact and
-Firebase Messaging. The plugin pins Connect Android `11.1.17`;
+Firebase Messaging. The plugin pins Connect Android `11.2.7`, a release;
 override it with `androidVersion` in the plugin block of `capacitor.config`, or with the Gradle property `connectSdkVersion` (`-PconnectSdkVersion=...`,
 `gradle.properties` or `variables.gradle`), which wins.
-The Firebase BOM version used for push is `firebaseBomVersion`, set the same way. With `useRelease: true` the
-build rejects `-beta` SDK versions, so pin a release version first.
+The Firebase BOM version used for push is `firebaseBomVersion`, set the same way. Unless `useRelease` is `false` the
+build rejects `-beta` SDK versions, so pin a release version, or set `useRelease: false`.
 
 ### iOS
 
@@ -65,8 +67,8 @@ newest 2.x; `iosVersion` in the plugin block pins one in an app that uses CocoaP
 
   The sample app (`applications/DemoCapacitor`) has this phase.
 - **CocoaPods** (`npx cap add ios --packagemanager CocoaPods`): `useRelease` in the plugin block decides the build. The
-  `AcousticConnectDebug` pod (`>= 2.2.35`, floating), or with `useRelease: true` the release `AcousticConnect` pod (`>= 2.1.51`, which
-  logs no taps and gestures on page elements), puts the bundle in place itself. After a change of `useRelease` run `npx cap sync ios`, then
+  release `AcousticConnect` pod (`>= 2.3.4`, floating), or with `useRelease: false` the beta `AcousticConnectDebug` pod (`>= 2.2.35`), puts
+  the bundle in place itself. After a change of `useRelease` run `npx cap sync ios`, then
   `npx acoustic-connect setup-ios-push` again if the app has the rich-push extensions (it moves their pod too), then `pod install`. The SDK needs iOS 15.1 here: raise `platform :ios` in the Podfile and the
   project's deployment target to `15.1`, because Capacitor's template targets 15.0.
   The `AcousticConnectDebug` versions the plugin takes are published only to the Acoustic spec repo, and CocoaPods trunk becomes
@@ -74,7 +76,7 @@ newest 2.x; `iosVersion` in the plugin block pins one in an app that uses CocoaP
   before `pod install` (keep the CDN line:
   declaring any source turns off the CocoaPods default). `npx cap sync` keeps them.
   `npx acoustic-connect setup-ios-pods` adds them (so does `setup-ios-push`), `npx acoustic-connect doctor`
-  checks for them (it fails without them unless `useRelease` is true), and `pod install` warns while they are missing:
+  checks for them (it fails without them with `useRelease: false`), and `pod install` warns while they are missing:
 
   ```ruby
   source 'https://github.com/go-acoustic/PodSpecs.git'
@@ -100,7 +102,7 @@ const state = await AcousticConnect.push.getPermissionState(); // true, false, o
 screen of the page (a tab, a route, a view inside one) as it is entered and left: when the user moves on, log the LOAD of
 the next screen, with the screen left as referrer, then the UNLOAD of the screen left, with the referrer it was entered with.
 Load first: on Android the SDK refuses an UNLOAD of the current screen. On Android the pattern needs the Connect Android SDK
-11.1.12-beta or later (the release 11.1.17, the plugin's default, has it): before it an UNLOAD renamed the current screen to
+11.1.12-beta or later (the release 11.2.7, the plugin's default, has it): before it an UNLOAD renamed the current screen to
 the one left, and a LOAD of the screen just left was dropped as a repeat.
 
 ```ts
@@ -157,7 +159,7 @@ How the extensions get the Connect SDK depends on how the app links the plugin:
   plugin pins. The other package, which an earlier run added, is moved to it, as the app cannot link both; a package is known by the last
   part of its URL, so a mirror counts.
 - **CocoaPods** (`ios/App/Podfile` exists): the command adds a `target 'ConnectNSE'` and a `target 'ConnectNCE'` block with the pod of the plugin to
-  the Podfile (`AcousticConnectDebug` `>= 2.2.35`, or `AcousticConnect` `>= 2.1.51` with `useRelease: true`; `>= 2.1.51` and `= <iosVersion>` when the
+  the Podfile (`AcousticConnect` `>= 2.3.4`, or `AcousticConnectDebug` `>= 2.2.35` with `useRelease: false`; `>= 2.1.51` and `= <iosVersion>` when the
   plugin block names one), and links no package. A block with the other pod is moved to the plugin's. Then run `pod install` in `ios/App`
   (or `npx cap sync ios`), which keeps those blocks. The app and the extensions share one
   copy of the SDK frameworks.

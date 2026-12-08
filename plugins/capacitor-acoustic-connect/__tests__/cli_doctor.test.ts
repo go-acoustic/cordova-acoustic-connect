@@ -172,21 +172,16 @@ describe('Android', () => {
     expect(find(run(android({ 'android/variables.gradle': gradle })), 'min-sdk').status).toBe(status);
   });
 
-  it('wants the Connect Maven tree in android/build.gradle, unless useRelease takes Connect from Maven Central', () => {
-    expect(find(run(android()), 'maven').status).toBe('ok');
+  it('wants the Connect Maven tree in android/build.gradle only with useRelease false: by default Connect comes from Maven Central', () => {
+    const gradleWithoutTree = { 'android/build.gradle': 'allprojects { repositories { google() } }' };
+    const beta = (files: Record<string, unknown> = {}) =>
+      android({ 'capacitor.config.json': block({ useRelease: false }), ...files });
+    expect(find(run(beta()), 'maven').status).toBe('ok');
+    expect(find(run(beta(gradleWithoutTree)), 'maven').status).toBe('fail');
+    expect(find(run(android(gradleWithoutTree)), 'maven').status).toBe('skip');
     expect(
-      find(run(android({ 'android/build.gradle': 'allprojects { repositories { google() } }' })), 'maven').status,
-    ).toBe('fail');
-    expect(
-      find(
-        run(
-          android({
-            'capacitor.config.json': block({ useRelease: true }),
-            'android/build.gradle': 'allprojects { repositories { google() } }',
-          }),
-        ),
-        'maven',
-      ).status,
+      find(run(android({ 'capacitor.config.json': block({ useRelease: true }), ...gradleWithoutTree })), 'maven')
+        .status,
     ).toBe('skip');
   });
 
@@ -248,13 +243,16 @@ describe('the SDK versions of the config', () => {
     ['latest', 'fail'],
     ['', 'skip'],
   ])('androidVersion %j is %s: the supported range is 11.0.21 up to 12', (androidVersion, status) => {
-    expect(find(version({ androidVersion }), 'android-version').status).toBe(status);
+    expect(find(version({ useRelease: false, androidVersion }), 'android-version').status).toBe(status);
   });
 
-  it('fails a beta androidVersion when useRelease rejects every beta', () => {
-    const c = find(version({ androidVersion: '11.1.10-beta', useRelease: true }), 'android-version');
-    expect(c.status).toBe('fail');
-    expect(c.message).toMatch(/useRelease/);
+  it('fails a beta androidVersion when useRelease rejects every beta, which it does unless it is false', () => {
+    for (const config of [{ useRelease: true }, {}]) {
+      const c = find(version({ androidVersion: '11.1.10-beta', ...config }), 'android-version');
+      expect(c.status).toBe('fail');
+      expect(c.message).toMatch(/useRelease/);
+    }
+    expect(find(version({ androidVersion: '11.1.10-beta', useRelease: false }), 'android-version').status).toBe('ok');
   });
 
   it.each([
@@ -304,18 +302,25 @@ describe('iOS', () => {
       expect(find(checks, 'ios-pod-sources').status).toBe('ok');
     });
 
-    it('fails, naming the command, when the Podfile does not name it or only in a comment: the beta pod is only there', () => {
+    it('fails, naming the command, when the Podfile does not name it or only in a comment, with useRelease false: the beta pod is only there', () => {
       for (const podfile of ["platform :ios, '15.1'\n", `# ${PODSPECS}\n`]) {
-        const check = find(run(ios({ 'ios/App/Podfile': podfile })), 'ios-pod-sources');
+        const check = find(run(ios({ 'ios/App/Podfile': podfile }, { useRelease: false })), 'ios-pod-sources');
         expect(check.status).toBe('fail');
         expect(check.message).toMatch(/AcousticConnectDebug/);
         expect(check.message).toMatch(/setup-ios-pods/);
       }
     });
 
-    it('only warns with useRelease, as the release pod has its older versions on trunk', () => {
+    it('fails by default too, as the release pod the plugin takes (2.3.4 and later) is only there', () => {
+      const check = find(run(ios({ 'ios/App/Podfile': "platform :ios, '15.1'\n" })), 'ios-pod-sources');
+      expect(check.status).toBe('fail');
+      expect(check.message).toMatch(/AcousticConnect pod/);
+      expect(check.message).toMatch(/setup-ios-pods/);
+    });
+
+    it('only warns with an iosVersion on the release pod, as the version the app pins may be on trunk', () => {
       const check = find(
-        run(ios({ 'ios/App/Podfile': "platform :ios, '15.1'\n" }, { useRelease: true })),
+        run(ios({ 'ios/App/Podfile': "platform :ios, '15.1'\n" }, { iosVersion: '2.2.15' })),
         'ios-pod-sources',
       );
       expect(check.status).toBe('warn');
@@ -373,11 +378,15 @@ describe('iOS', () => {
 
     it('fails when an extension block of the Podfile has the other Connect pod than the plugin', () => {
       const podfile = (pod: string) => ({ 'ios/App/Podfile': `target 'App' do\nend\n${EXTENSION(pod)}` });
-      const release = find(run(ios(podfile('AcousticConnect'))), 'ios-connect-package');
-      expect(release.status).toBe('fail');
-      expect(release.message).toMatch(/AcousticConnectDebug/);
-      expect(release.message).toMatch(/npx acoustic-connect setup-ios-push/);
-      expect(find(run(ios(podfile('AcousticConnectDebug'))), 'ios-connect-package').status).toBe('ok');
+      const beta = find(run(ios(podfile('AcousticConnect'), { useRelease: false })), 'ios-connect-package');
+      expect(beta.status).toBe('fail');
+      expect(beta.message).toMatch(/AcousticConnectDebug/);
+      expect(beta.message).toMatch(/npx acoustic-connect setup-ios-push/);
+      expect(find(run(ios(podfile('AcousticConnectDebug'), { useRelease: false })), 'ios-connect-package').status).toBe(
+        'ok',
+      );
+      expect(find(run(ios(podfile('AcousticConnect'))), 'ios-connect-package').status).toBe('ok');
+      expect(find(run(ios(podfile('AcousticConnectDebug'))), 'ios-connect-package').status).toBe('fail');
       expect(find(run(ios(podfile('AcousticConnect'), { useRelease: true })), 'ios-connect-package').status).toBe('ok');
       expect(find(run(ios(podfile('AcousticConnectDebug'), { useRelease: true })), 'ios-connect-package').status).toBe(
         'fail',

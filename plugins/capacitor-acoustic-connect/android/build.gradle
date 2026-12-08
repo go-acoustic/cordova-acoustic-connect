@@ -7,8 +7,8 @@ import groovy.json.JsonSlurper
 // points at another config file. Changing a key needs a sync and a rebuild.
 //   pushEnabled: off (the default) takes the analytics-only Connect artifact and no Firebase at all; on takes
 //     the artifact with the FCM push transport and Firebase Messaging.
-//   useRelease: off (the default) lets the Connect betas come from their Maven tree; on takes Maven Central
-//     and Google only and rejects every `-beta` version.
+//   useRelease: on (the default) takes Maven Central and Google only and rejects every `-beta` version; off lets the
+//     Connect betas come from their Maven tree.
 //   layoutConfig, layoutConfigAndroid: the screen-capture rules, written to the ConnectLayoutConfig.json asset
 //     the Android SDK reads (see generateAcousticLayoutConfig below).
 def acousticPluginConfig = {
@@ -22,9 +22,11 @@ def acousticPluginConfig = {
         return [:]
     }
 }()
-def acousticFlag = { String key, String property ->
+def acousticFlag = { String key, String property, boolean fallback = false ->
     def override = rootProject.findProperty(property)
-    override != null ? override.toString().toBoolean() : acousticPluginConfig[key] == true
+    if (override != null) return override.toString().toBoolean()
+    def value = acousticPluginConfig[key]
+    value instanceof Boolean ? value : fallback
 }
 // A text setting of the plugin block: empty when it is not there, and a stop of the build when it is there and not text.
 def acousticText = { String key ->
@@ -36,7 +38,7 @@ def acousticText = { String key ->
     value.toString().trim()
 }
 def acousticPushEnabled = acousticFlag('pushEnabled', 'acousticPushEnabled')
-def acousticUseRelease = acousticFlag('useRelease', 'acousticUseRelease')
+def acousticUseRelease = acousticFlag('useRelease', 'acousticUseRelease', true)
 def acousticConnectArtifact = acousticPushEnabled ? 'connect-push-fcm' : 'connect'
 
 // Without google-services.json the Google services plugin is not applied, Firebase stays uninitialised and push
@@ -62,7 +64,7 @@ ext {
     // The Connect Android SDK: -PconnectSdkVersion=..., gradle.properties or ext in the app's variables.gradle, else androidVersion of the plugin
     // block (the Cordova plugin's AndroidVersion), else the plugin's default. A version written wrongly stops the build, not
     // gets ignored: the app would ship a SDK it did not ask for.
-    connectSdkVersion = rootProject.findProperty('connectSdkVersion') ?: (acousticConfigVersion ?: '11.1.17')
+    connectSdkVersion = rootProject.findProperty('connectSdkVersion') ?: (acousticConfigVersion ?: '11.2.7')
     // -PfirebaseBomVersion=..., gradle.properties or ext in the app's variables.gradle
     firebaseBomVersion = rootProject.findProperty('firebaseBomVersion') ?: '33.7.0'
     androidxCoreKTXVersion = project.hasProperty('androidxCoreKTXVersion') ? rootProject.ext.androidxCoreKTXVersion : '1.17.0'

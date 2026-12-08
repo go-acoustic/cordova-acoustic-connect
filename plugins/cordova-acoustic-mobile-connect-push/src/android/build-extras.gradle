@@ -24,28 +24,28 @@ def connectConfigCandidates = [
 def connectConfigFile = connectConfigCandidates.find { it.exists() }
 
 def androidVersion = ""
-def useRelease = false
+def useRelease = true
 // Push has always been on in this plugin, so it stays on unless ConnectConfig.json says false (the same default as before_prepare_connect_config.js).
 def pushEnabled = true
 if (connectConfigFile) {
     try {
         def cfg = new JsonSlurper().parse(connectConfigFile)
         androidVersion = cfg?.Connect?.AndroidVersion ?: ""
-        useRelease    = cfg?.Connect?.useRelease == true
+        useRelease    = cfg?.Connect?.useRelease != false
         pushEnabled   = cfg?.Connect?.PushEnabled != false
     } catch (Exception e) {
         logger.warn("[Acoustic] ConnectConfig.json parse error: ${e.message}")
     }
 } else {
     def tried = connectConfigCandidates.collect { it.canonicalPath }.join(', ')
-    logger.warn("[Acoustic] ConnectConfig.json not found (tried: ${tried}) — using default SDK version and useRelease=false")
+    logger.warn("[Acoustic] ConnectConfig.json not found (tried: ${tried}) — using default SDK version and useRelease=true")
 }
 
 // `useRelease` decides where Connect comes from (same rule as the React Native bridge):
-//   false (default) — the GitHub-hosted Maven tree, where Connect Android betas are published (they
+//   true (default) — Maven Central only; every beta is rejected below.
+//   false — the GitHub-hosted Maven tree, where Connect Android betas are published (they
 //     do not reach Maven Central). google() and mavenCentral() above are still asked first, so a
 //     version Central carries resolves as before and only the rest falls through to the tree.
-//   true — Maven Central only; every beta is rejected below.
 // The content filter is not cosmetic: without it every dependency of the app would first hit
 // raw.githubusercontent.com and 404 before falling through.
 if (!useRelease) {
@@ -84,9 +84,9 @@ if (useRelease) {
 def connectSdkArtifact = pushEnabled ? "io.github.go-acoustic:connect-push-fcm" : "io.github.go-acoustic:connect"
 
 // AndroidVersion in ConnectConfig.json takes precedence over the Cordova
-// preference and the default pin. The default is a beta, which only the
-// GitHub-hosted tree carries, and a release under useRelease.
-def defaultSdkVersion = project.hasProperty("connectSdkVersion") ? project.connectSdkVersion : (useRelease ? "11.1.17" : "11.1.39-beta")
+// preference and the default pin. The default is a release from Maven Central; with
+// useRelease false it is a beta, which only the GitHub-hosted tree carries.
+def defaultSdkVersion = project.hasProperty("connectSdkVersion") ? project.connectSdkVersion : (useRelease ? "11.2.7" : "11.2.10-beta")
 def connectSdkVersion
 if (!androidVersion.isEmpty()) {
     if (androidVersion ==~ /\d+\.\d+\.\d+(-[A-Za-z0-9._-]+)?/) {

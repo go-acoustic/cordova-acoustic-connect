@@ -4,10 +4,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { RELEASE_FLOOR, DEBUG_FLOOR } = require('../cli/setup-ios-push.cjs');
+const { RELEASE_FLOOR, RELEASE_DEFAULT_FLOOR, DEBUG_FLOOR } = require('../cli/setup-ios-push.cjs');
 
 // The podspec reads `useRelease` and `iosVersion` of the plugin block of the app's config when `pod install` evaluates it, as the RN
-// podspec reads ConnectConfig.json: the pod is the beta SDK (AcousticConnectDebug) unless useRelease is true, and the pin of the Connect
+// podspec reads ConnectConfig.json: the pod is the release SDK (AcousticConnect) unless useRelease is false, and the pin of the Connect
 // iOS SDK then is the app's, with the plugin's floor. The spec is evaluated with `pod ipc spec`; without CocoaPods these tests are skipped.
 
 // Named for the package: with the beta name in the private repo, with the release name in the public one.
@@ -22,6 +22,7 @@ const describeIfPod = hasPod ? describe : describe.skip;
 const podspecText = fs.readFileSync(PODSPEC, 'utf8');
 const SDK_FLOOR = /^SDK_FLOOR\s*=\s*'([\d.]+)'/m.exec(podspecText)?.[1];
 const WEB_CAPTURE_FLOOR = /^WEB_CAPTURE_FLOOR\s*=\s*'([\d.]+)'/m.exec(podspecText)?.[1];
+const RELEASE_WEB_CAPTURE_FLOOR = /^RELEASE_WEB_CAPTURE_FLOOR\s*=\s*'([\d.]+)'/m.exec(podspecText)?.[1];
 const WEB_CAPTURE = { SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) CONNECT_WEB_CAPTURE' };
 
 /** The Connect pod the spec asks for, its requirement and the build settings of the plugin's pod. */
@@ -60,33 +61,43 @@ describeIfPod('the podspec, useRelease and iosVersion', () => {
   const debug = (requirement: string[], xcconfig?: unknown) => ({ pod: 'AcousticConnectDebug', requirement, xcconfig });
   const release = (requirement: string[], xcconfig?: unknown) => ({ pod: 'AcousticConnect', requirement, xcconfig });
 
-  it('takes the beta SDK from the first version with the web capture functions, and compiles them, when the app names nothing', () => {
-    const expected = debug([`>= ${WEB_CAPTURE_FLOOR}`], WEB_CAPTURE);
+  it('takes the release SDK from the first release with the web capture functions, and compiles them, when the app names nothing', () => {
+    const expected = release([`>= ${RELEASE_WEB_CAPTURE_FLOOR}`], WEB_CAPTURE);
     expect(connectOf(null)).toEqual(expected);
     expect(connectOf({ appKey: 'k' })).toEqual(expected);
     expect(connectOf({ iosVersion: '' })).toEqual(expected);
     expect(connectOf({ iosVersion: '  ' })).toEqual(expected);
   });
 
-  it('takes the release SDK from the plugin floor, without the web capture functions, when useRelease is true', () => {
-    expect(connectOf({ useRelease: true })).toEqual(release([`>= ${SDK_FLOOR}`]));
+  it('takes the same release SDK when useRelease is true', () => {
+    expect(connectOf({ useRelease: true })).toEqual(release([`>= ${RELEASE_WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
   });
 
-  it.each([[false], ['true'], [1], [null]])(
-    'keeps the beta SDK for useRelease %j, as anything but true is false',
+  it('takes the beta SDK from the first version with the web capture functions, and compiles them, when useRelease is false', () => {
+    expect(connectOf({ useRelease: false })).toEqual(debug([`>= ${WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
+  });
+
+  it.each([['true'], ['false'], [1], [null]])(
+    'keeps the release SDK for useRelease %j, as anything but the boolean false is the default',
     (useRelease) => {
-      expect(connectOf({ useRelease })).toEqual(debug([`>= ${WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
+      expect(connectOf({ useRelease })).toEqual(release([`>= ${RELEASE_WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
     },
   );
 
-  it('takes the version of the app on either pod, with the plugin floor, and compiles the web capture functions only from 2.2.35', () => {
-    expect(connectOf({ iosVersion: '2.2.40' })).toEqual(debug([`>= ${SDK_FLOOR}`, '= 2.2.40'], WEB_CAPTURE));
-    expect(connectOf({ iosVersion: ' 2.2.35 ' })).toEqual(debug([`>= ${SDK_FLOOR}`, '= 2.2.35'], WEB_CAPTURE));
-    expect(connectOf({ iosVersion: '2.10.0' })).toEqual(debug([`>= ${SDK_FLOOR}`, '= 2.10.0'], WEB_CAPTURE));
-    expect(connectOf({ iosVersion: '2.2.30' })).toEqual(debug([`>= ${SDK_FLOOR}`, '= 2.2.30']));
-    expect(connectOf({ useRelease: true, iosVersion: '2.2.35' })).toEqual(
-      release([`>= ${SDK_FLOOR}`, '= 2.2.35'], WEB_CAPTURE),
+  it('takes the version of the app on either pod, with the plugin floor, and compiles the web capture functions only from 2.2.35 (beta pod) or 2.3.4 (release pod)', () => {
+    expect(connectOf({ useRelease: false, iosVersion: '2.2.40' })).toEqual(
+      debug([`>= ${SDK_FLOOR}`, '= 2.2.40'], WEB_CAPTURE),
     );
+    expect(connectOf({ useRelease: false, iosVersion: ' 2.2.35 ' })).toEqual(
+      debug([`>= ${SDK_FLOOR}`, '= 2.2.35'], WEB_CAPTURE),
+    );
+    expect(connectOf({ useRelease: false, iosVersion: '2.10.0' })).toEqual(
+      debug([`>= ${SDK_FLOOR}`, '= 2.10.0'], WEB_CAPTURE),
+    );
+    expect(connectOf({ useRelease: false, iosVersion: '2.2.30' })).toEqual(debug([`>= ${SDK_FLOOR}`, '= 2.2.30']));
+    expect(connectOf({ iosVersion: '2.3.4' })).toEqual(release([`>= ${SDK_FLOOR}`, '= 2.3.4'], WEB_CAPTURE));
+    expect(connectOf({ iosVersion: '2.3.0' })).toEqual(release([`>= ${SDK_FLOOR}`, '= 2.3.0']));
+    expect(connectOf({ useRelease: true, iosVersion: '2.2.35' })).toEqual(release([`>= ${SDK_FLOOR}`, '= 2.2.35']));
     expect(connectOf({ useRelease: true, iosVersion: '2.1.60' })).toEqual(release([`>= ${SDK_FLOOR}`, '= 2.1.60']));
   });
 
@@ -108,7 +119,7 @@ describeIfPod('the podspec, useRelease and iosVersion', () => {
       env: { ...process.env, ACOUSTIC_APP_CONFIG: file },
     });
     fs.rmSync(dir, { recursive: true, force: true });
-    expect(specParts(r.stdout)).toEqual(debug([`>= ${WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
+    expect(specParts(r.stdout)).toEqual(release([`>= ${RELEASE_WEB_CAPTURE_FLOOR}`], WEB_CAPTURE));
   });
 });
 
@@ -161,7 +172,9 @@ describe('the SDK floors of the podspec', () => {
   it('takes the beta SDK from the version Package.swift asks of ConnectDebug-SP, and the release SDK from the floor the CLI uses', () => {
     expect(WEB_CAPTURE_FLOOR).toBe('2.2.35');
     expect(SDK_FLOOR).toBe('2.1.51');
+    expect(RELEASE_WEB_CAPTURE_FLOOR).toBe('2.3.4');
     expect(SDK_FLOOR).toBe(RELEASE_FLOOR);
+    expect(RELEASE_WEB_CAPTURE_FLOOR).toBe(RELEASE_DEFAULT_FLOOR);
     expect(WEB_CAPTURE_FLOOR).toBe(DEBUG_FLOOR);
   });
 });
@@ -195,10 +208,10 @@ describeIfPod('the podspec and the CocoaPods sources of the app', () => {
     }
   });
 
-  it('says that the beta pod is only there, or with useRelease that later release versions are', () => {
+  it('says that later release versions are only there, or with useRelease false that the beta pod is', () => {
     const podfile = "platform :ios, '15.1'\n";
-    expect(warningsFor(podfile)).toMatch(/AcousticConnectDebug pod, 2\.2\.35 .* only there/);
-    const release = warningsFor(podfile, { useRelease: true });
+    expect(warningsFor(podfile, { useRelease: false })).toMatch(/AcousticConnectDebug pod, 2\.2\.35 .* only there/);
+    const release = warningsFor(podfile);
     expect(release).toMatch(/2 December 2026/);
     expect(release).not.toMatch(/AcousticConnectDebug/);
   });

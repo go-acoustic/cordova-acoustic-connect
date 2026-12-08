@@ -114,12 +114,13 @@ export interface AcousticConnectConfig {
   /** Set `false` to start the SDK from JavaScript only, even when the two keys above are set. Defaults to `true`. */
   autoEnable?: boolean;
   /**
-   * `true` in production builds: turns the native SDK's own logging off; on Android builds against Maven Central only
-   * and rejects `-beta` SDK versions (set a release `connectSdkVersion` first); on iOS with CocoaPods takes the release
-   * pod `AcousticConnect` instead of the beta `AcousticConnectDebug`, which does not log taps and gestures on page
-   * elements (after a change run `npx cap sync ios`, `npx acoustic-connect setup-ios-push` again when the app has the
-   * rich-push extensions, then `pod install`). With Swift Package Manager the npm package decides instead: the beta
-   * package links `ConnectDebug-SP`, the public one `Connect-SP`. Defaults to `false`.
+   * `true` (the default) builds on the GA SDKs and turns the native SDK's own logging off: on Android it builds against
+   * Maven Central only and rejects `-beta` SDK versions; on iOS with CocoaPods it takes the release pod `AcousticConnect`.
+   * `false` opts into the betas: on Android the Maven tree of the betas is added, on iOS with CocoaPods the beta pod
+   * `AcousticConnectDebug` is taken and the native SDK logs verbosely (after a change run `npx cap sync ios`,
+   * `npx acoustic-connect setup-ios-push` again when the app has the rich-push extensions, then `pod install`). With Swift
+   * Package Manager the npm package decides instead: the beta package links `ConnectDebug-SP`, the public one `Connect-SP`.
+   * Defaults to `true`.
    */
   useRelease?: boolean;
   /**

@@ -156,7 +156,7 @@ function diagnose(options) {
             add('min-sdk', 'ok', 'minSdkVersion ' + sdk[1]);
         }
 
-        if (config.useRelease === true) {
+        if (config.useRelease !== false) {
             add('maven', 'skip', 'useRelease takes Connect from Maven Central');
         } else if ((readText(path.join(androidDir, 'build.gradle')) || '').indexOf(MAVEN) !== -1) {
             add('maven', 'ok', 'the Connect Maven tree is in android/build.gradle');
@@ -226,7 +226,7 @@ function diagnose(options) {
             add.apply(null, ['ios-extensions'].concat(extensionsCheck(iosDir, groupsOf(entitlements), config.iosAppGroupIdentifier)));
         }
 
-        // The beta pod the plugin takes by default (AcousticConnectDebug 2.2.35 and later) is only in the Acoustic spec repo, which the Podfile
+        // The beta pod the plugin takes with useRelease false (AcousticConnectDebug 2.2.35 and later) is only in the Acoustic spec repo, which the Podfile
         // has to name: without it pod install fails. CocoaPods trunk is read-only from 2 December 2026, so later release versions are only there
         // too: without it the release pod stays on the last trunk version, and an iosVersion only on PodSpecs fails pod install.
         const podfileText = readText(path.join(iosDir, 'Podfile'));
@@ -237,9 +237,12 @@ function diagnose(options) {
         } else if (podNameFor(config.useRelease) === 'AcousticConnectDebug') {
             add('ios-pod-sources', 'fail', 'ios/App/Podfile does not name the go-acoustic/PodSpecs source, the only one with the AcousticConnectDebug pod ' +
                 'the plugin takes (2.2.35 and later), so `pod install` fails: run `npx acoustic-connect setup-ios-pods`');
+        } else if (typeof config.iosVersion !== 'string' || !config.iosVersion.trim()) {
+            add('ios-pod-sources', 'fail', 'ios/App/Podfile does not name the go-acoustic/PodSpecs source, the only one with the AcousticConnect pod ' +
+                'the plugin takes (2.3.4 and later), so `pod install` fails: run `npx acoustic-connect setup-ios-pods`');
         } else {
             add('ios-pod-sources', 'warn', 'ios/App/Podfile does not name the go-acoustic/PodSpecs source, so CocoaPods cannot find Connect SDK ' +
-                'versions released after 2 December 2026: run `npx acoustic-connect setup-ios-pods`');
+                'versions released after 2 December 2026 (the iosVersion you pin may be on trunk): run `npx acoustic-connect setup-ios-pods`');
         }
 
         add.apply(null, ['ios-connect-package'].concat(connectPackageCheck(pbxproj, podfileText, config.useRelease)));
@@ -272,7 +275,7 @@ function androidVersionCheck(config) {
     if (compareVersions(parts, ANDROID_RANGE.min) < 0 || compareVersions(parts, ANDROID_RANGE.maxExclusive) >= 0) {
         return ['fail', 'androidVersion ' + text + ' is outside the supported Connect Android range 11.0.21 up to 12'];
     }
-    if (config.useRelease === true && match[4]) return ['fail', 'androidVersion ' + text + ' is a beta, which useRelease always rejects: name a release version'];
+    if (config.useRelease !== false && match[4]) return ['fail', 'androidVersion ' + text + ' is a beta, which useRelease always rejects: name a release version'];
     return ['ok', 'androidVersion ' + text];
 }
 

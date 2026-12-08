@@ -14,7 +14,7 @@ final class NativeConfigTests: XCTestCase {
         XCTAssertNil(c.appKey)
         XCTAssertNil(c.postMessageUrl)
         XCTAssertTrue(c.autoEnable)
-        XCTAssertFalse(c.useRelease)
+        XCTAssertTrue(c.useRelease)
         XCTAssertFalse(c.killSwitchEnabled)
         XCTAssertNil(c.locationLoggingEnabled)
         XCTAssertNil(c.screenCaptureEnabled)
@@ -55,7 +55,7 @@ final class NativeConfigTests: XCTestCase {
 
     func testAValueOfTheWrongTypeIsIgnoredWithAWarning() {
         let c = parse(#"{"useRelease":"yes","killSwitchEnabled":1,"appKey":5,"locationLoggingEnabled":"no","iosPushMode":"off","pushEnabled":"true"}"#)
-        XCTAssertFalse(c.useRelease)
+        XCTAssertTrue(c.useRelease)
         XCTAssertFalse(c.killSwitchEnabled)
         XCTAssertNil(c.appKey)
         XCTAssertNil(c.locationLoggingEnabled)

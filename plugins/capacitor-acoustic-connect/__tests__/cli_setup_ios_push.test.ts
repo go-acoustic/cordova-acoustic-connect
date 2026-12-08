@@ -302,13 +302,13 @@ describe('setupIosPush', () => {
       return { calls, report };
     };
 
-    it('gives each extension a target block with the pod of the plugin, the beta SDK, and has the script link no Swift package', () => {
+    it('gives each extension a target block with the pod of the plugin, the release SDK, and has the script link no Swift package', () => {
       const dir = app({ 'ios/App/Podfile': PODFILE });
       const { calls, report } = run(dir);
       const podfile = read(dir, 'Podfile');
       expect(podfile).toContain(PODFILE);
       for (const name of ['ConnectNSE', 'ConnectNCE']) {
-        expect(podfile).toContain(`target '${name}' do\n  pod 'AcousticConnectDebug', '>= 2.2.35'\nend`);
+        expect(podfile).toContain(`target '${name}' do\n  pod 'AcousticConnect', '>= 2.3.4'\nend`);
       }
       expect(report.usesPods).toBe(true);
       expect(report.podfileTargets).toEqual(['ConnectNSE', 'ConnectNCE']);
@@ -352,7 +352,16 @@ describe('setupIosPush', () => {
         'capacitor.config.json': { plugins: { AcousticConnect: { iosVersion: '2.2.2' } } },
       });
       run(dir);
-      expect(read(dir, 'Podfile')).toMatch(/pod 'AcousticConnectDebug', '>= 2\.1\.51', '= 2\.2\.2'/);
+      expect(read(dir, 'Podfile')).toMatch(/pod 'AcousticConnect', '>= 2\.1\.51', '= 2\.2\.2'/);
+    });
+
+    it('gives the extensions the beta pod, from its floor, when useRelease is false, like the podspec', () => {
+      const dir = app({
+        'ios/App/Podfile': PODFILE,
+        'capacitor.config.json': { plugins: { AcousticConnect: { useRelease: false } } },
+      });
+      run(dir);
+      expect(read(dir, 'Podfile')).toContain("target 'ConnectNSE' do\n  pod 'AcousticConnectDebug', '>= 2.2.35'\nend");
     });
 
     it("reads useRelease from the app's config first, then from the copy cap sync left, the order of the podspec", () => {
@@ -369,13 +378,13 @@ describe('setupIosPush', () => {
       expect(run(synced).report.pod).toBe('AcousticConnect');
     });
 
-    it('gives the extensions the release pod when useRelease is true, like the podspec', () => {
+    it('gives the extensions the release pod, from the floor that has the web capture functions, when useRelease is true, like the podspec', () => {
       const dir = app({
         'ios/App/Podfile': PODFILE,
         'capacitor.config.json': { plugins: { AcousticConnect: { useRelease: true } } },
       });
       run(dir);
-      expect(read(dir, 'Podfile')).toContain("target 'ConnectNSE' do\n  pod 'AcousticConnect', '>= 2.1.51'\nend");
+      expect(read(dir, 'Podfile')).toContain("target 'ConnectNSE' do\n  pod 'AcousticConnect', '>= 2.3.4'\nend");
       const pinned = app({
         'ios/App/Podfile': PODFILE,
         'capacitor.config.json': { plugins: { AcousticConnect: { useRelease: true, iosVersion: '2.2.2' } } },
@@ -386,31 +395,31 @@ describe('setupIosPush', () => {
 
     it('moves a block of the other pod to the pod of the plugin, as two Connect pods cannot be in one app', () => {
       const dir = app({
-        'ios/App/Podfile': PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnect', '>= 2.1.51'\nend\n",
+        'ios/App/Podfile': PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnectDebug', '>= 2.2.35'\nend\n",
       });
       const { report } = run(dir);
       const podfile = read(dir, 'Podfile');
-      expect(podfile).toContain("target 'ConnectNSE' do\n  pod 'AcousticConnectDebug', '>= 2.2.35'\nend");
-      expect(podfile).not.toMatch(/pod 'AcousticConnect'[,\n]/);
+      expect(podfile).toContain("target 'ConnectNSE' do\n  pod 'AcousticConnect', '>= 2.3.4'\nend");
+      expect(podfile).not.toMatch(/pod 'AcousticConnectDebug'[,\n]/);
       expect(podfile.match(/target 'ConnectNSE'/g)).toHaveLength(1);
       expect(report.podfileTargets).toEqual(['ConnectNCE']);
       expect(report.podfileMoved).toEqual(['ConnectNSE']);
       expect(run(dir).report.podfileMoved).toEqual([]);
 
       const back = app({
-        'ios/App/Podfile': PODFILE + '\ntarget \'ConnectNCE\' do\n  pod "AcousticConnectDebug"\nend\n',
-        'capacitor.config.json': { plugins: { AcousticConnect: { useRelease: true } } },
+        'ios/App/Podfile': PODFILE + '\ntarget \'ConnectNCE\' do\n  pod "AcousticConnect"\nend\n',
+        'capacitor.config.json': { plugins: { AcousticConnect: { useRelease: false } } },
       });
       expect(run(back).report.podfileMoved).toEqual(['ConnectNCE']);
-      expect(read(back, 'Podfile')).toContain("target 'ConnectNCE' do\n  pod 'AcousticConnect', '>= 2.1.51'\nend");
+      expect(read(back, 'Podfile')).toContain("target 'ConnectNCE' do\n  pod 'AcousticConnectDebug', '>= 2.2.35'\nend");
     });
 
     it('leaves a block that has the pod of the plugin as it is, and moves nothing in a dry run', () => {
-      const own = PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnectDebug', '= 2.2.36'\nend\n";
+      const own = PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnect', '= 2.3.4'\nend\n";
       const dir = app({ 'ios/App/Podfile': own });
       expect(run(dir).report.podfileMoved).toEqual([]);
-      expect(read(dir, 'Podfile')).toContain("pod 'AcousticConnectDebug', '= 2.2.36'");
-      const other = PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnect'\nend\n";
+      expect(read(dir, 'Podfile')).toContain("pod 'AcousticConnect', '= 2.3.4'");
+      const other = PODFILE + "\ntarget 'ConnectNSE' do\n  pod 'AcousticConnectDebug'\nend\n";
       const dry = app({ 'ios/App/Podfile': other });
       expect(run(dry, { dryRun: true }).report.podfileMoved).toEqual(['ConnectNSE']);
       expect(read(dry, 'Podfile')).toBe(other);

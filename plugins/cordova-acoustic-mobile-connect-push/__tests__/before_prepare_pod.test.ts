@@ -89,7 +89,7 @@ describe('variant selection', () => {
     it('defaults to release when ConnectConfig.json is absent', () => {
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('selects debug when useRelease is false', () => {
@@ -103,7 +103,7 @@ describe('variant selection', () => {
         writeConfig(RELEASE_CONFIG);
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('defaults to release and warns when ConnectConfig.json is malformed', () => {
@@ -111,7 +111,7 @@ describe('variant selection', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('parse error'));
         warn.mockRestore();
     });
@@ -139,7 +139,7 @@ describe('iOSVersion override', () => {
         writePodfile('OLD');
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('below the minimum supported'));
         warn.mockRestore();
     });
@@ -149,7 +149,7 @@ describe('iOSVersion override', () => {
         writePodfile('OLD');
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('is not a valid version string'));
         warn.mockRestore();
     });
@@ -158,7 +158,7 @@ describe('iOSVersion override', () => {
         writeConfig({ Connect: { AppKey: 'k', PostMessageUrl: 'u', useRelease: true, iOSVersion: '' } });
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('accepts a version exactly at the minimum', () => {
@@ -417,7 +417,7 @@ describe('pods.json sync', () => {
         hook(makeContext(tmpDir));
         const libs = (readPodsJson() as any).libraries;
         expect(libs['AcousticConnect']).toEqual({
-            name: 'AcousticConnect', spec: '>= 2.1.51', count: 1,
+            name: 'AcousticConnect', spec: '>= 2.3.4', count: 1,
         });
         expect(libs['AcousticConnectDebug']).toBeUndefined();
     });

@@ -2,10 +2,13 @@ require 'json'
 
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
 
-# The oldest Connect iOS SDK the plugin supports, the first build with the iOS screen-capture and WebView fixes: the floor of the release pod
-# (useRelease) and of an iosVersion the app names. With no iosVersion the pod floats: CocoaPods takes the newest version.
+# The oldest Connect iOS SDK the plugin supports, the first build with the iOS screen-capture and WebView fixes: the floor of an iosVersion
+# the app names. With no iosVersion the pod floats: CocoaPods takes the newest version, from the floor of its pod.
 SDK_FLOOR = '2.1.51'
-# The first SDK with the functions that log taps and gestures on page elements, the floor of the beta pod (the default). The beta package's
+# The first release SDK with the functions that log taps and gestures on page elements, the floor of the release pod (the default). The older
+# releases, up to 2.2.15, have none.
+RELEASE_WEB_CAPTURE_FLOOR = '2.3.4'
+# The first SDK with the functions that log taps and gestures on page elements, the floor of the beta pod (useRelease: false). The beta package's
 # Package.swift asks ConnectDebug-SP for the same version.
 WEB_CAPTURE_FLOOR = '2.2.35'
 
@@ -51,16 +54,17 @@ unless ios_version.empty? || ios_version.match?(/\A\d+\.\d+\.\d+\z/)
   raise "AcousticConnect: iosVersion '#{ios_version}' in the plugin block of capacitor.config is not a version: write it as x.y.z, or leave it empty to use the plugin's default."
 end
 
-# useRelease picks the release SDK (AcousticConnect); anything but true keeps the beta SDK (AcousticConnectDebug). On Swift Package Manager
-# the npm package decides instead: the beta package links ConnectDebug-SP, the public one Connect-SP.
-use_release = pluginSetting.call('useRelease') == true
+# useRelease picks the release SDK (AcousticConnect) unless it is false, which picks the beta SDK (AcousticConnectDebug). On Swift Package
+# Manager the npm package decides instead: the beta package links ConnectDebug-SP, the public one Connect-SP.
+use_release = pluginSetting.call('useRelease') != false
 sdk_pod = use_release ? 'AcousticConnect' : 'AcousticConnectDebug'
 if ios_version.empty?
-  sdk_requirements = [">= #{use_release ? SDK_FLOOR : WEB_CAPTURE_FLOOR}"]
-  web_capture = !use_release
+  sdk_requirements = [">= #{use_release ? RELEASE_WEB_CAPTURE_FLOOR : WEB_CAPTURE_FLOOR}"]
+  web_capture = true
 else
   sdk_requirements = [">= #{SDK_FLOOR}", "= #{ios_version}"]
-  web_capture = Gem::Version.new(ios_version) >= Gem::Version.new(WEB_CAPTURE_FLOOR)
+  # The release pod's versions below RELEASE_WEB_CAPTURE_FLOOR have no such functions, whatever their number
+  web_capture = Gem::Version.new(ios_version) >= Gem::Version.new(use_release ? RELEASE_WEB_CAPTURE_FLOOR : WEB_CAPTURE_FLOOR)
 end
 
 # The beta pod's versions this plugin needs (AcousticConnectDebug 2.2.35 and later) are only in the Acoustic spec repo, and CocoaPods trunk is
@@ -81,9 +85,9 @@ if podfile_path && File.exist?(podfile_path)
   podspecs_line = %r{^[ \t]*source[ \t]+(['"])https://github\.com/go-acoustic/PodSpecs(?:\.git)?\1}
   unless File.read(podfile_path).match?(podspecs_line)
     reason = if use_release
-               'CocoaPods trunk is read-only from 2 December 2026, so later Connect SDK versions cannot be found.'
+               'CocoaPods trunk is read-only from 2 December 2026 and has no AcousticConnect version after 2.2.15, so the plugin\'s default, 2.3.4 and later, cannot be found.'
              else
-               'newer versions of the AcousticConnectDebug pod, 2.2.35 (the plugin\'s default) and later among them, are published ' \
+               'newer versions of the AcousticConnectDebug pod, 2.2.35 (its floor in the plugin) and later among them, are published ' \
                'only there, so `pod install` cannot find them.'
              end
     message = "AcousticConnect: ios/App/Podfile does not name the go-acoustic/PodSpecs source: #{reason} Run " \

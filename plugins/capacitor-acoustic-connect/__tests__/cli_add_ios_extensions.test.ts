@@ -303,8 +303,8 @@ describeIfXcodeproj('setup-ios-push on the Xcode project of a Capacitor app', ()
     expect(targets.ConnectNCE.products).toEqual([]);
     expect(targets.App.embedded).toEqual(expect.arrayContaining(['ConnectNSE.appex', 'ConnectNCE.appex']));
     const podfile = fs.readFileSync(path.join(dir, 'ios', 'App', 'Podfile'), 'utf8');
-    expect(podfile).toMatch(/target 'ConnectNSE' do\n {2}pod 'AcousticConnectDebug'/);
-    expect(podfile).toMatch(/target 'ConnectNCE' do\n {2}pod 'AcousticConnectDebug'/);
+    expect(podfile).toMatch(/target 'ConnectNSE' do\n {2}pod 'AcousticConnect',/);
+    expect(podfile).toMatch(/target 'ConnectNCE' do\n {2}pod 'AcousticConnect',/);
   });
 
   it('is safe to run again: nothing is added twice', () => {

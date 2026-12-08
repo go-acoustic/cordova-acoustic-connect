@@ -64,10 +64,10 @@ describe('missing plugin dir', () => {
 });
 
 describe('variant selection', () => {
-    it('defaults to debug when ConnectConfig.json is absent', () => {
-        writePluginXml(RELEASE_POD);
+    it('defaults to release when ConnectConfig.json is absent', () => {
+        writePluginXml(DEBUG_POD);
         hook(makeContext(tmpDir, pluginDir));
-        expect(readPluginXml()).toContain(DEBUG_POD);
+        expect(readPluginXml()).toContain(RELEASE_POD);
     });
 
     it('selects release when useRelease is true', () => {
@@ -84,18 +84,25 @@ describe('variant selection', () => {
         expect(readPluginXml()).toContain(DEBUG_POD);
     });
 
-    it('defaults to debug when useRelease is null', () => {
+    it('defaults to release when useRelease is null', () => {
         writeConfig({ Connect: { useRelease: null } });
-        writePluginXml(RELEASE_POD);
+        writePluginXml(DEBUG_POD);
         hook(makeContext(tmpDir, pluginDir));
-        expect(readPluginXml()).toContain(DEBUG_POD);
+        expect(readPluginXml()).toContain(RELEASE_POD);
     });
 
-    it('defaults to debug when useRelease is absent from the Connect block', () => {
+    it('defaults to release when useRelease is absent from the Connect block', () => {
         writeConfig({ Connect: { AppKey: 'k' } });
-        writePluginXml(RELEASE_POD);
+        writePluginXml(DEBUG_POD);
         hook(makeContext(tmpDir, pluginDir));
-        expect(readPluginXml()).toContain(DEBUG_POD);
+        expect(readPluginXml()).toContain(RELEASE_POD);
+    });
+
+    it('checks the release pod in plugin.xml as the default, at the floor that has the web capture functions', () => {
+        const xml = fs.readFileSync(path.join(__dirname, '..', 'plugin.xml'), 'utf8');
+        expect(xml).toContain(RELEASE_POD);
+        expect(xml).not.toContain(`<pod name="${DEBUG_NAME}"`);
+        expect(RELEASE_SPEC).toBe('>= 2.3.4');
     });
 
     it('normalizes a stale release spec that does not match the current RELEASE_SPEC constant', () => {
@@ -118,6 +125,15 @@ describe('variant selection', () => {
         fs.writeFileSync(path.join(tmpDir, 'ConnectConfig.json'), '{ not valid json');
         writePluginXml(DEBUG_POD);
         expect(() => hook(makeContext(tmpDir, pluginDir))).toThrow('malformed JSON');
+    });
+});
+
+describe('the Demo app opts into the betas explicitly', () => {
+    // The e2e repo's Cordova sample job turns this exact text into "useRelease": true for a GA run and leaves it for the
+    // nightly on the betas, so the example must say it, not rely on the default.
+    it('has "useRelease": false in ConnectConfig.example.json', () => {
+        const example = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'applications', 'Demo', 'ConnectConfig.example.json'), 'utf8');
+        expect(example).toContain('"useRelease": false');
     });
 });
 

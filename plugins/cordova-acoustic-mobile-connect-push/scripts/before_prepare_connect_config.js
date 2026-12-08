@@ -191,7 +191,7 @@ module.exports = function (context) {
     if (connect.useRelease !== undefined && typeof connect.useRelease !== 'boolean') {
         throw new Error('ConnectConfig.json: Connect.useRelease must be a boolean (got ' + typeof connect.useRelease + ')');
     }
-    const useRelease = connect.useRelease === true;
+    const useRelease = connect.useRelease !== false;
 
     if (connect.KillSwitchEnabled !== undefined && typeof connect.KillSwitchEnabled !== 'boolean') {
         throw new Error('ConnectConfig.json: Connect.KillSwitchEnabled must be a boolean (got ' + typeof connect.KillSwitchEnabled + ')');
@@ -269,13 +269,13 @@ module.exports = function (context) {
     // on Android.
     //
     // Supported Connect keys consumed here:
-    //   useRelease (boolean, default false) — controls native SDK logging verbosity
+    //   useRelease (boolean, default true) — controls native SDK logging verbosity
     //   on both platforms:
     //     iOS: when false, ConnectPlugin.swift sets CONNECT_DEBUG/TLF_DEBUG/EODebug=1
-    //       to enable verbose SDK logging (release pod is used when true instead).
+    //       to enable verbose SDK logging (the release pod is used when true, the default).
     //     Android: ConnectPlugin.kt calls Connect.updateConfig("DisplayLogging", ...)
     //       right after Connect.init() — true suppresses native (Tealeaf/EOCore/Connect)
-    //       logcat output regardless of the app's Gradle build type; false (default)
+    //       logcat output regardless of the app's Gradle build type; false
     //       leaves the SDK's own default (verbose) in place. Deliberately NOT done via
     //       an app-level EOCoreBasicConfig.properties asset override — Android's asset
     //       merge replaces the *entire* file on a name collision, and the SDK's bundled

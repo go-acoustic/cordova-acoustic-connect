@@ -8,8 +8,8 @@
  * copies the plugin into the host app. cordova prepare then reads the
  * rewritten copy to generate the Podfile.
  *
- *   useRelease: true  → AcousticConnect (>= 2.1.51)       — production / release SDK
- *   useRelease: false → AcousticConnectDebug (>= 2.2.35) — debug SDK (default)
+ *   useRelease: true (or missing) → AcousticConnect (>= 2.3.4)  — production / release SDK (default)
+ *   useRelease: false             → AcousticConnectDebug (>= 2.2.35) — beta SDK
  *
  * This hook is iOS-only. Android always uses connect-push-fcm regardless of
  * useRelease (connect-push-fcm-debug is not published to public Maven).
@@ -33,7 +33,7 @@ var fs   = require('fs');
 var path = require('path');
 
 var RELEASE_NAME = 'AcousticConnect';
-var RELEASE_SPEC = '>= 2.1.51';
+var RELEASE_SPEC = '>= 2.3.4';
 var DEBUG_NAME   = 'AcousticConnectDebug';
 var DEBUG_SPEC   = '>= 2.2.35';
 
@@ -44,7 +44,7 @@ function escapeRegExp(value) {
 function selectSdkVariant(context) {
     var connectConfigPath = path.join(context.opts.projectRoot, 'ConnectConfig.json');
 
-    var variant = 'debug'; // default: debug (matches RN podspec nil → debug)
+    var variant = 'release'; // default: release, the GA SDK; only useRelease: false opts into the beta
 
     if (fs.existsSync(connectConfigPath)) {
         var connectCfg;
@@ -58,7 +58,7 @@ function selectSdkVariant(context) {
             variant = cfg.useRelease ? 'release' : 'debug';
         }
     } else {
-        console.log('[acoustic-connect] ConnectConfig.json not found — defaulting to debug SDK variant');
+        console.log('[acoustic-connect] ConnectConfig.json not found — defaulting to release SDK variant');
     }
 
     var pluginPath = context.opts.plugin && context.opts.plugin.dir;

@@ -42,13 +42,18 @@ describe('build-extras.gradle: where the Connect Android SDK comes from', () => 
         expect(GRADLE).not.toContain('androidMavenUrl');
     });
 
+    it('takes the release (Maven Central) unless useRelease is false: absent, null or true all mean release', () => {
+        expect(GRADLE).toContain('def useRelease = true');
+        expect(GRADLE).toContain('useRelease    = cfg?.Connect?.useRelease != false');
+    });
+
     it('reads useRelease before it is used to pick the repositories', () => {
         expect(GRADLE.indexOf('useRelease    = cfg?.Connect?.useRelease')).toBeGreaterThan(-1);
         expect(GRADLE.indexOf('useRelease    = cfg?.Connect?.useRelease')).toBeLessThan(GRADLE.indexOf('Android_Maven'));
     });
 
-    it('pins Connect Android 11.1.39-beta by default and the 11.1.17 release under useRelease, so useRelease works without a pin', () => {
-        expect(GRADLE).toMatch(/def defaultSdkVersion = [^\n]*\(useRelease \? "11\.1\.17" : "11\.1\.39-beta"\)/);
+    it('pins the 11.2.7 release by default and Connect Android 11.2.10-beta with useRelease false, so the default needs no pin', () => {
+        expect(GRADLE).toMatch(/def defaultSdkVersion = [^\n]*\(useRelease \? "11\.2\.7" : "11\.2\.10-beta"\)/);
         expect(GRADLE).not.toContain('11.0.21-beta');
     });
 

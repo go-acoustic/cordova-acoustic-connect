@@ -291,23 +291,23 @@ function patchXcframeworksScriptPhases(pbxprojPath, variant) {
 
 function podVariantFromPodsJson(iosDir) {
     const podsJsonPath = path.join(iosDir, 'pods.json');
-    if (!fs.existsSync(podsJsonPath)) return { name: 'AcousticConnectDebug', spec: '>= 2.2.35' };
+    if (!fs.existsSync(podsJsonPath)) return { name: 'AcousticConnect', spec: '>= 2.3.4' };
     try {
         const libs = (JSON.parse(fs.readFileSync(podsJsonPath, 'utf8')) || {}).libraries || {};
         if (libs['AcousticConnect'])
-            return { name: 'AcousticConnect', spec: libs['AcousticConnect'].spec || '>= 2.1.51' };
+            return { name: 'AcousticConnect', spec: libs['AcousticConnect'].spec || '>= 2.3.4' };
         if (libs['AcousticConnectDebug'])
             return { name: 'AcousticConnectDebug', spec: libs['AcousticConnectDebug'].spec || '>= 2.2.35' };
     } catch (_) {}
-    return { name: 'AcousticConnectDebug', spec: '>= 2.2.35' };
+    return { name: 'AcousticConnect', spec: '>= 2.3.4' };
 }
 
 // The first SDK with the plugin-only functions that log taps and gestures on page elements.
 const WEB_CAPTURE_MIN_VERSION = [2, 2, 35];
 
 // Whether the pod has those functions: its spec (">= x.y.z" or "= x.y.z") asks for WEB_CAPTURE_MIN_VERSION
-// or later. The release pod's default spec asks for less, so a release build has them only when the app
-// pins such a version. ConnectWebEvents.swift calls them only when compiled with CONNECT_WEB_CAPTURE,
+// or later. Both default specs ask for that much (release >= 2.3.4, beta >= 2.2.35); a pinned older
+// version has no such functions. ConnectWebEvents.swift calls them only when compiled with CONNECT_WEB_CAPTURE,
 // which the Ruby script sets on the App target from this.
 function hasWebCapture(pod) {
     if (!pod) return false;

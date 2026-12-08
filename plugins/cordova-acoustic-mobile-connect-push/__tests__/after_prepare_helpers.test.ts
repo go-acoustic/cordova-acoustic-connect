@@ -201,6 +201,7 @@ describe('hasWebCapture — whether the pod asks for an SDK that logs taps and g
         ['AcousticConnectDebug', '= 2.2.35'],
         ['AcousticConnectDebug', '= 2.3.0'],
         ['AcousticConnect', '= 3.0.0'],
+        ['AcousticConnect', '>= 2.3.4'],
     ])('%s %s has them', (name, spec) => {
         expect(hasWebCapture({ name, spec })).toBe(true);
     });

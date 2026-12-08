@@ -15,7 +15,7 @@
  * Both ways of linking the plugin are covered, and the extensions always get the SDK build the plugin links. In a Swift Package Manager app
  * they get the Connect SDK as a Swift package of the Xcode project, the one the plugin's Package.swift links: ConnectDebug-SP in the beta npm
  * package, Connect-SP in the public one. In a CocoaPods app (ios/App/Podfile) they get it as the pod of the plugin's podspec (AcousticConnect
- * with useRelease, else AcousticConnectDebug): the command adds a target block for each extension to the Podfile, with the same version
+ * unless useRelease is false, which takes AcousticConnectDebug): the command adds a target block for each extension to the Podfile, with the same version
  * requirement as the podspec, and `pod install` (or `npx cap sync ios`) then links it. The SDK is never linked to an extension by both ways.
  * Both SDK builds vend the module Connect, so an app cannot link both: an extension an earlier run linked to the other one (by another npm
  * package or version of the plugin, or before a change of useRelease) is moved to the plugin's.
@@ -33,6 +33,8 @@ const EXTENSIONS = ['ConnectNSE', 'ConnectNCE'];
 const APP_GROUP = /^group\.[A-Za-z0-9.-]+[A-Za-z0-9]$/;
 /** The floor of the release pod and of an iosVersion the app names: SDK_FLOOR of the podspec. */
 const RELEASE_FLOOR = '2.1.51';
+/** The floor of the release pod, the default: RELEASE_WEB_CAPTURE_FLOOR of the podspec, the first release with the web capture functions. */
+const RELEASE_DEFAULT_FLOOR = '2.3.4';
 /** The floor of the beta pod: WEB_CAPTURE_FLOOR of the podspec. */
 const DEBUG_FLOOR = '2.2.35';
 
@@ -122,13 +124,13 @@ function spmPackageFrom(packageSwift) {
     return match ? match[1] : null;
 }
 
-/** The Connect pod of the plugin's podspec: AcousticConnect when useRelease is true, else AcousticConnectDebug. */
+/** The Connect pod of the plugin's podspec: AcousticConnect unless useRelease is false, which takes AcousticConnectDebug. */
 function podNameFor(useRelease) {
-    return useRelease === true ? 'AcousticConnect' : 'AcousticConnectDebug';
+    return useRelease === false ? 'AcousticConnectDebug' : 'AcousticConnect';
 }
 
 /**
- * The Connect pod and its version requirement, as the plugin's podspec states them: the release pod from the plugin floor with useRelease, else
+ * The Connect pod and its version requirement, as the plugin's podspec states them: the release pod from its floor unless useRelease is false, which takes
  * the beta pod from its floor; with an iosVersion the app names, that version, from the plugin floor.
  */
 function sdkPod(dir) {
@@ -138,7 +140,7 @@ function sdkPod(dir) {
         throw new Error('iosVersion "' + value + '" in the plugin block is not a version: write it as x.y.z');
     }
     const name = podNameFor(pluginSetting(dir, 'useRelease'));
-    const floor = name === 'AcousticConnect' ? RELEASE_FLOOR : DEBUG_FLOOR;
+    const floor = name === 'AcousticConnect' ? RELEASE_DEFAULT_FLOOR : DEBUG_FLOOR;
     return { name: name, requirements: pinned ? ['>= ' + RELEASE_FLOOR, '= ' + pinned] : ['>= ' + floor] };
 }
 
@@ -288,5 +290,5 @@ function setupIosPush(options) {
 
 module.exports = {
     parseArgs, appGroupFor, teamFor, pluginSetting, sdkVersionFrom, spmPackageFrom, podNameFor, sdkPod, hasPodSpecsSource, addPodSpecsSource, moveConnectPods, setupIosPods,
-    addPodfileTargets, setupIosPush, runRuby, PLACEHOLDER, RELEASE_FLOOR, DEBUG_FLOOR
+    addPodfileTargets, setupIosPush, runRuby, PLACEHOLDER, RELEASE_FLOOR, RELEASE_DEFAULT_FLOOR, DEBUG_FLOOR
 };

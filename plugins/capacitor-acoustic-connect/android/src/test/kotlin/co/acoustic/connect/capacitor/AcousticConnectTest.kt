@@ -173,7 +173,7 @@ class AcousticConnectTest {
 
     private val sdkSetup = listOf(
         "init",
-        "updateConfig(DisplayLogging=true@EOCore)",
+        "updateConfig(DisplayLogging=false@EOCore)",
         "updateConfig(GoogleWebViewEnabled=false@Tealeaf)",
         "updateConfig(KillSwitchEnabled=false@Tealeaf)",
         "updateConfig(LogViewLayoutOnScreenTransition=false@Tealeaf)",

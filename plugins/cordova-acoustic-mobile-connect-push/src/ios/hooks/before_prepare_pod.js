@@ -23,7 +23,7 @@
  * 2026 and receives no later Connect SDK versions. Sources other plugins added
  * (in the Podfile or pods.json) are kept after them.
  *
- *   useRelease: true  (or missing) → AcousticConnect    (>= 2.1.51)
+ *   useRelease: true  (or missing) → AcousticConnect    (>= 2.3.4, the first GA with the web capture functions)
  *   useRelease: false               → AcousticConnectDebug (>= 2.2.35, the first with the web capture functions)
  *
  * Connect.iOSVersion optionally pins a different Connect SDK version (mirrors
@@ -41,7 +41,7 @@ var path = require('path');
 var podSources = require('./pod_sources.js');
 
 var RELEASE_NAME = 'AcousticConnect';
-var RELEASE_SPEC = '>= 2.1.51';
+var RELEASE_SPEC = '>= 2.3.4';
 var DEBUG_NAME   = 'AcousticConnectDebug';
 var DEBUG_SPEC   = '>= 2.2.35';
 var MIN_IOS      = '15.1';

@@ -39,9 +39,22 @@ function gradleWarnings(args: string[]) {
 describeIfJava('android/build.gradle configuration', () => {
   jest.setTimeout(180000);
 
-  it('configures with the defaults: the pinned release, push off, useRelease off', () => {
+  it('configures with the defaults: the pinned release, push off, useRelease on', () => {
     const r = gradle([]);
     expect(r.status).toBe(0);
+  });
+
+  it('refuses a beta SDK with nothing set, as useRelease is on by default, and takes it with useRelease false', () => {
+    const refused = gradle(['-PconnectSdkVersion=11.1.10-beta']);
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toMatch(/useRelease is true/);
+    expect(gradle(['-PacousticUseRelease=false', '-PconnectSdkVersion=11.1.10-beta']).status).toBe(0);
+  });
+
+  it('pins the 11.2.7 release by default', () => {
+    expect(fs.readFileSync(path.join(androidDir, 'build.gradle'), 'utf8')).toContain(
+      "acousticConfigVersion ?: '11.2.7'",
+    );
   });
 
   it('accepts useRelease with the default version: it is a release', () => {
@@ -85,7 +98,7 @@ describeIfJava('android/build.gradle configuration', () => {
 
   describe('supported Connect Android range', () => {
     it.each(['11.0.21-beta', '11.0.21', '11.1.10-beta', '11.9.9'])('accepts %s', (version) => {
-      expect(gradle([`-PconnectSdkVersion=${version}`]).status).toBe(0);
+      expect(gradle(['-PacousticUseRelease=false', `-PconnectSdkVersion=${version}`]).status).toBe(0);
     });
 
     it.each(['11.0.20', '10.9.9', '12.0.0', '13.1.0'])('rejects %s and names the range', (version) => {
@@ -152,7 +165,7 @@ describeIfJava('android/build.gradle configuration', () => {
     );
 
     it.each([['11.0.24'], ['11.1.10-beta'], [' 11.1.10-beta ']])('accepts %j', (androidVersion) => {
-      expect(withConfig({ androidVersion }).status).toBe(0);
+      expect(withConfig({ useRelease: false, androidVersion }).status).toBe(0);
     });
   });
 
