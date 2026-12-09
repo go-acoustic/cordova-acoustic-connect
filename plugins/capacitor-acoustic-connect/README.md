@@ -13,8 +13,10 @@ Requires Capacitor 8, Node 22 or newer.
 
 ### Android
 
-The Connect Android SDK betas are published to a Maven tree that Capacitor's template does not list,
-and the SDK needs `minSdkVersion` 26 (the template has 24). In the app's `android/build.gradle`:
+The plugin builds on the GA Connect Android SDK from Maven Central by default (`useRelease` is `true`), which needs no
+extra repository. The Connect Android SDK betas, which `useRelease: false` opts into, are published to a Maven tree that
+Capacitor's template does not list. The SDK needs `minSdkVersion` 26 (the template has 24). With `useRelease: false`, in the
+app's `android/build.gradle`:
 
 ```groovy
 allprojects {
@@ -33,20 +35,26 @@ and in `android/variables.gradle`: `minSdkVersion = 26`.
 
 Analytics needs no Firebase. For push, set `pushEnabled: true` in the plugin config, add your
 `google-services.json`, then run `npx cap sync` and rebuild: the build then uses the push artifact and
-Firebase Messaging. The plugin pins Connect Android `11.1.17`;
-override it with `androidVersion` in the plugin block of `capacitor.config`, or with the Gradle property `connectSdkVersion` (`-PconnectSdkVersion=...`,
+Firebase Messaging. The plugin takes the newest Connect Android 11.x release from `11.2.7` on (`[11.2.7, 12.0.0)`);
+pin a version with `androidVersion` in the plugin block of `capacitor.config`, or with the Gradle property `connectSdkVersion` (`-PconnectSdkVersion=...`,
 `gradle.properties` or `variables.gradle`), which wins.
-The Firebase BOM version used for push is `firebaseBomVersion`, set the same way. With `useRelease: true` the
-build rejects `-beta` SDK versions, so pin a release version first.
+The Firebase BOM version used for push is `firebaseBomVersion`, set the same way. Unless `useRelease` is `false` the
+build rejects `-beta` SDK versions, so pin a release version, or set `useRelease: false`.
 
 ### iOS
 
-The plugin links the Connect iOS SDK (release build, `2.1.51` or newer, floating: CocoaPods and Swift Package Manager take the newest 2.x release; `iosVersion` in the plugin block pins one in an app that uses
-CocoaPods) either through Swift Package Manager or
-through CocoaPods; Capacitor 8 projects use Swift Package Manager by default.
+The plugin links the Connect iOS SDK either through Swift Package Manager or through CocoaPods; Capacitor 8 projects use Swift Package
+Manager by default. There are two builds of the SDK: the beta build (`2.2.35` or newer, the first that logs taps and gestures on page
+elements) and the release build (`2.1.51` or newer, which does not log them). Both float: CocoaPods and Swift Package Manager take the
+newest 2.x; `iosVersion` in the plugin block pins one in an app that uses CocoaPods.
 
-- **Swift Package Manager** (Capacitor's default): nothing to add; the plugin's package depends on
-  [`Connect-SP`](https://github.com/go-acoustic/Connect-SP). The SDK reads its default settings from a
+- **Swift Package Manager** (Capacitor's default): nothing to add; the npm package decides the build. The beta npm package depends on
+  [`ConnectDebug-SP`](https://github.com/go-acoustic/ConnectDebug-SP), the beta SDK; the public npm package on
+  [`Connect-SP`](https://github.com/go-acoustic/Connect-SP), the release SDK. `useRelease` has no effect on it. Both packages vend the
+  module `Connect`, and Xcode stops on an app that links both ("multiple similar targets 'Connect', 'EOCore', 'Tealeaf' appear in package
+  'connect-sp' and 'connectdebug-sp'"): rich-push extensions that an earlier version of the plugin, or the other npm package, added link
+  the other one, so after an update of the plugin run `npx acoustic-connect setup-ios-push` once more, which moves them to the plugin's
+  package (`npx acoustic-connect doctor` checks for it). The SDK reads its default settings from a
   `ConnectResources.bundle` in the root of the app, and that package ships the bundle only inside `Connect.framework`.
   Without a copy in the app root the SDK runs without its defaults and sends only part of its data (no client state,
   signals, exceptions or layout). Add a **Run Script** build phase to the app target, after "Embed Frameworks":
@@ -58,9 +66,22 @@ through CocoaPods; Capacitor 8 projects use Swift Package Manager by default.
   ```
 
   The sample app (`applications/DemoCapacitor`) has this phase.
-- **CocoaPods** (`npx cap add ios --packagemanager CocoaPods`): the `AcousticConnect` pod (`>= 2.1.51`, floating)
-  puts the bundle in place itself. The SDK needs iOS 15.1 here: raise `platform :ios` in the Podfile and the
+- **CocoaPods** (`npx cap add ios --packagemanager CocoaPods`): `useRelease` in the plugin block decides the build. The
+  release `AcousticConnect` pod (`>= 2.3.4`, floating), or with `useRelease: false` the beta `AcousticConnectDebug` pod (`>= 2.2.35`), puts
+  the bundle in place itself. After a change of `useRelease` run `npx cap sync ios`, then
+  `npx acoustic-connect setup-ios-push` again if the app has the rich-push extensions (it moves their pod too), then `pod install`. The SDK needs iOS 15.1 here: raise `platform :ios` in the Podfile and the
   project's deployment target to `15.1`, because Capacitor's template targets 15.0.
+  The `AcousticConnectDebug` versions the plugin takes are published only to the Acoustic spec repo, and CocoaPods trunk becomes
+  read-only on 2 December 2026 and gets no later `AcousticConnect` versions either. Add both sources at the top of `ios/App/Podfile`
+  before `pod install` (keep the CDN line:
+  declaring any source turns off the CocoaPods default). `npx cap sync` keeps them.
+  `npx acoustic-connect setup-ios-pods` adds them (so does `setup-ios-push`), `npx acoustic-connect doctor`
+  checks for them (it fails without them with `useRelease: false`), and `pod install` warns while they are missing:
+
+  ```ruby
+  source 'https://github.com/go-acoustic/PodSpecs.git'
+  source 'https://cdn.cocoapods.org/'
+  ```
 
 ## Use
 
@@ -70,12 +91,29 @@ with `appKey` and `postMessageUrl` set, the SDK starts when the app launches.
 ```ts
 import { AcousticConnect } from 'capacitor-acoustic-connect';
 
-await AcousticConnect.setCurrentScreenName('Checkout');
+await AcousticConnect.logScreenViewContextLoad('Checkout', 'Cart');
 await AcousticConnect.logCustomEvent('purchase', { total: 24.99, currency: 'EUR' });
 await AcousticConnect.logClickEvent('buyButton');
 await AcousticConnect.logTextChangeEvent('note', { text: noteField.value }); // masked unless masked: false
 const state = await AcousticConnect.push.getPermissionState(); // true, false, or null (not asked yet)
 ```
+
+**Screen views.** The whole app is one native screen, the WebView, so the SDK sees none of the page's navigation. Log each
+screen of the page (a tab, a route, a view inside one) as it is entered and left: when the user moves on, log the LOAD of
+the next screen, with the screen left as referrer, then the UNLOAD of the screen left, with the referrer it was entered with.
+Load first: on Android the SDK refuses an UNLOAD of the current screen. On Android the pattern needs the Connect Android SDK
+11.1.12-beta or later (the plugin's default, 11.2.7 or later, has it): before it an UNLOAD renamed the current screen to
+the one left, and a LOAD of the screen just left was dropped as a repeat.
+
+```ts
+// From Cart (entered from Home) to Checkout:
+await AcousticConnect.logScreenViewContextLoad('Checkout', 'Cart');
+await AcousticConnect.logScreenViewContextUnload('Cart', 'Home');
+```
+
+`setCurrentScreenName(name)` only names the screen that later events are attributed to: it logs no screen view, on Android or
+iOS. On Android, versions up to 1.1.11 logged a LOAD screen view for it; an app that relied on it logs that LOAD with
+`logScreenViewContextLoad`.
 
 See also: [configuration](docs/configuration.md), [push notifications](docs/push.md), [troubleshooting](docs/troubleshooting.md) and
 [moving from the Cordova plugin](docs/migration-from-cordova.md).
@@ -116,11 +154,14 @@ app's version, to bring the extensions in line; running it again changes nothing
 
 How the extensions get the Connect SDK depends on how the app links the plugin:
 
-- **Swift Package Manager** (the default): the command links the `Connect` product of `Connect-SP`, as a Swift package of the Xcode project, at the
-  version the plugin pins.
-- **CocoaPods** (`ios/App/Podfile` exists): the command adds a `target 'ConnectNSE'` and a `target 'ConnectNCE'` block with the `AcousticConnect` pod to
-  the Podfile, with the version requirement of the plugin (`>= 2.1.51`, and `= <iosVersion>` when the plugin block names one), and links no
-  package. Then run `pod install` in `ios/App` (or `npx cap sync ios`), which keeps those blocks. The app and the extensions share one
+- **Swift Package Manager** (the default): the command links the `Connect` product of the package the plugin's `Package.swift` links
+  (`ConnectDebug-SP` in the beta npm package, `Connect-SP` in the public one), as a Swift package of the Xcode project, at the version the
+  plugin pins. The other package, which an earlier run added, is moved to it, as the app cannot link both; a package is known by the last
+  part of its URL, so a mirror counts.
+- **CocoaPods** (`ios/App/Podfile` exists): the command adds a `target 'ConnectNSE'` and a `target 'ConnectNCE'` block with the pod of the plugin to
+  the Podfile (`AcousticConnect` `>= 2.3.4`, or `AcousticConnectDebug` `>= 2.2.35` with `useRelease: false`; `>= 2.1.51` and `= <iosVersion>` when the
+  plugin block names one), and links no package. A block with the other pod is moved to the plugin's. Then run `pod install` in `ios/App`
+  (or `npx cap sync ios`), which keeps those blocks. The app and the extensions share one
   copy of the SDK frameworks.
 
 What it does not cover is the Apple developer account set-up above. The extensions are built into the DemoCapacitor app (Swift Package Manager)
@@ -278,9 +319,13 @@ flushQueues() => Promise<void>
 setCurrentScreenName(name: string) => Promise<void>
 ```
 
-| Param      | Type                |
-| ---------- | ------------------- |
-| **`name`** | <code>string</code> |
+Names the screen that later events are attributed to. It only names the screen and logs no screen view, on Android and iOS
+(on Android, versions up to 1.1.11 also logged a LOAD). A hybrid app logs each screen of its page (a tab, a route, a view inside
+one) itself: on a move, `logScreenViewContextLoad` for the next screen, then `logScreenViewContextUnload` for the one left.
+
+| Param      | Type                | Description                                                   |
+| ---------- | ------------------- | ------------------------------------------------------------- |
+| **`name`** | <code>string</code> | Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty. |
 
 --------------------
 
@@ -363,10 +408,12 @@ logExceptionEvent(message: string, stackInfo?: string | undefined, unhandled?: b
 logScreenViewContextLoad(logicalPageName: string, referrer?: string | null | undefined) => Promise<void>
 ```
 
-| Param                 | Type                        |
-| --------------------- | --------------------------- |
-| **`logicalPageName`** | <code>string</code>         |
-| **`referrer`**        | <code>string \| null</code> |
+Logs that a screen of the page was entered. On a move, log it before the UNLOAD of the screen left.
+
+| Param                 | Type                        | Description                                                   |
+| --------------------- | --------------------------- | ------------------------------------------------------------- |
+| **`logicalPageName`** | <code>string</code>         | Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty. |
+| **`referrer`**        | <code>string \| null</code> | The screen left for this one; empty or `null` means none.     |
 
 --------------------
 
@@ -377,10 +424,13 @@ logScreenViewContextLoad(logicalPageName: string, referrer?: string | null | und
 logScreenViewContextUnload(logicalPageName: string, referrer?: string | null | undefined) => Promise<void>
 ```
 
-| Param                 | Type                        |
-| --------------------- | --------------------------- |
-| **`logicalPageName`** | <code>string</code>         |
-| **`referrer`**        | <code>string \| null</code> |
+Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen: the Android SDK refuses an UNLOAD
+of the current screen.
+
+| Param                 | Type                        | Description                                                                        |
+| --------------------- | --------------------------- | ---------------------------------------------------------------------------------- |
+| **`logicalPageName`** | <code>string</code>         | Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.                      |
+| **`referrer`**        | <code>string \| null</code> | The referrer the screen was entered with (its LOAD's); empty or `null` means none. |
 
 --------------------
 
@@ -610,7 +660,9 @@ Log level of the plugin bridge.
 
 Construct a type with a set of properties K of type T
 
-<code>{ [P in K]: T; }</code>
+<code>{
+ [P in K]: T;
+ }</code>
 
 
 #### FlatValue

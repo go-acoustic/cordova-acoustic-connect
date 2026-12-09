@@ -9,6 +9,7 @@
  */
 
 import Foundation
+import UIKit
 
 /// The bridge logic of the Capacitor plugin: one method per plugin method, each taking the options
 /// object of the call and answering through a `Reply`. The TypeScript API (src/api.ts) validates first; the
@@ -20,15 +21,18 @@ final class AcousticConnect {
     private let readyTimeout: TimeInterval
     private let pollInterval: TimeInterval
     private let log: (String) -> Void
+    /// Keeps the notification tap that launched the app until the SDK is enabled; nil when push is off or not automatic.
+    private let launchHold: PushLaunchHold?
     private(set) var pushMode: PushMode = .automatic
     /// What the SDK was started with, to say what a later `enable()` could not change.
     private var started: (appKey: String, postURL: String, group: String?)?
     private(set) var logLevel = Constants.logLevelDefault
 
     init(sdk: ConnectSdk, config: NativeConfig = NativeConfig(), readyTimeout: TimeInterval = 5, pollInterval: TimeInterval = 0.1,
-         log: @escaping (String) -> Void = { NSLog("[AcousticConnect] %@", $0) }) {
+         launchHold: PushLaunchHold? = nil, log: @escaping (String) -> Void = { NSLog("[AcousticConnect] %@", $0) }) {
         self.sdk = sdk
         self.log = log
+        self.launchHold = launchHold
         self.config = config
         self.readyTimeout = readyTimeout
         self.pollInterval = pollInterval
@@ -83,8 +87,12 @@ final class AcousticConnect {
         pushMode = mode
         started = (appKey, postURL, appGroup)
         applyConfigBeforeEnable()
+        // In automatic mode the SDK installs its own notification delegate inside `enable` and expects the slot to be empty, so what
+        // kept the launch tap steps down first. The tap is replayed once the SDK is up, only when the SDK is going to handle taps.
+        let launchTap = launchHold?.handOver(sdkInstallsDelegate: mode == .automatic)
         sdk.enable(appKey: appKey, postURL: postURL, pushMode: mode, appGroupIdentifier: appGroup)
         applyConfigAfterEnable()
+        launchTap?()
         return true
     }
 
@@ -176,6 +184,13 @@ final class AcousticConnect {
     func flushQueues(reply: Reply) {
         sdk.flush()
         reply.resolve()
+    }
+
+    /// A tap or gesture the page script saw on a page element of `webView`. Never fails: resolves whether the SDK queued it,
+    /// never while the SDK is not enabled or there is no web view.
+    func logWebEvent(webView: UIView?, _ options: [String: Any], reply: Reply) {
+        guard let webView, sdk.isEnabled else { return reply.resolve(["queued": false]) }
+        reply.resolve(["queued": sdk.logWebEvent(in: webView, event: options)])
     }
 
     func setCurrentScreenName(_ options: [String: Any], reply: Reply) {

@@ -11,6 +11,7 @@
 package co.acoustic.connect.capacitor
 
 import android.util.Log
+import android.view.View
 import org.json.JSONObject
 
 /**
@@ -223,6 +224,19 @@ class AcousticConnect(
 
     fun isSdkEnabled(reply: Reply) = reply.resolve(JSONObject().put("value", sdk.isEnabled()))
 
+    /**
+     * Logs a tap or gesture the page script (src/web-gestures.ts) saw on a page element. Resolves `{ queued }`, whether the SDK queued
+     * it; never fails: the script sends one at every touch and waits for none.
+     */
+    fun logWebEvent(webView: View?, data: JSONObject, reply: Reply) {
+        val answer = { queued: Boolean -> reply.resolve(JSONObject().put("queued", queued)) }
+        if (webView == null || !sdk.isEnabled()) return answer(false)
+        val ran = ui.run {
+            answer(runCatching { sdk.logWebEvent(webView, data) }.onFailure { Log.w(TAG, "logWebEvent threw: ${it.message}") }.getOrDefault(false))
+        }
+        if (!ran) answer(false)
+    }
+
     /** Never fails: a flush that cannot run only delays the upload. */
     fun flushQueues(reply: Reply) {
         if (sdk.isEnabled()) {
@@ -232,13 +246,13 @@ class AcousticConnect(
     }
 
     /**
-     * Logs a LOAD screen view directly: `resumeConnect` would re-inject the JavaScript interface while
-     * the page is live and make the WebView reload. Never fails once the name is valid.
+     * Names the screen later events are attributed to and logs no screen view, as on iOS: a page logs its own screens with
+     * `logScreenViewContextLoad` / `logScreenViewContextUnload`. Never fails once the name is valid.
      */
     fun setCurrentScreenName(data: JSONObject, reply: Reply) {
         val name = text(data, "name").trim()
         if (name.isBlank()) return reply.reject(CODE_INVALID_ARGS, "setCurrentScreenName: name is required")
-        ui.run { runCatching { sdk.logScreenview(name, ScreenViewType.LOAD, null) }.onFailure { Log.w(TAG, "setCurrentScreenName threw: ${it.message}") } }
+        ui.run { runCatching { sdk.setCurrentLogicalPageName(name) }.onFailure { Log.w(TAG, "setCurrentScreenName threw: ${it.message}") } }
         reply.resolve()
     }
 

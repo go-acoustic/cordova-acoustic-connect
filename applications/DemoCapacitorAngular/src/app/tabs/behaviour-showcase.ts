@@ -1,19 +1,63 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AcousticService } from '../acoustic.service';
 import {
-  CONFIG_PROBE, CUSTOM_EVENT, DirectResult, FEATURES, FLAT_SIGNAL, MAX_DEPTH, NESTED_SIGNAL, closeScreen, errorMessage, maskPreview,
-  openScreen, runDirectCases
+  CONFIG_PROBE, DirectResult, FEATURES, GESTURE_SCREEN, MAX_DEPTH, ScreenOutcome,
+  attempt, captureLine, detailScreen, errorMessage, exceptionLine, gestureLabel, gestureRows, handledException, maskPreview,
+  runDirectCases, tapsLine, viewFor
 } from '../behaviour-core';
+import { CustomEventBody, SignalBody } from './behaviour-contract-bodies';
+import { createGestureHandlers } from './behaviour-gestures';
 
 interface Line { ok: boolean; text: string }
 
 /** Behaviour › Showcase: one card per analytics feature. */
 @Component({
   selector: 'app-behaviour-showcase',
-  imports: [FormsModule],
+  imports: [FormsModule, CustomEventBody, SignalBody],
   template: `
-    @if (!detail()) {
+    @if (view()?.kind === 'gestures') {
+      <section class="card">
+        <h2 class="card-title">Gestures</h2>
+        <p class="card-text" id="tv_gestures_last">{{ lastGesture() }}</p>
+        <div class="gesture-surface gesture-target gesture-taps" id="gesture_long_press" (contextmenu)="$event.preventDefault()"
+             (pointerdown)="handlers.longPress.down($event)" (pointermove)="handlers.longPress.move($event)"
+             (pointerup)="handlers.longPress.up($event)" (pointercancel)="handlers.longPress.cancel($event)">Long press me</div>
+        <div class="gesture-surface gesture-target gesture-taps" id="gesture_double_tap" (contextmenu)="$event.preventDefault()"
+             (pointerdown)="handlers.doubleTap.down($event)" (pointermove)="handlers.doubleTap.move($event)"
+             (pointerup)="handlers.doubleTap.up($event)" (pointercancel)="handlers.doubleTap.cancel($event)">Double tap me</div>
+        <div class="gesture-surface gesture-target gesture-claims" id="gesture_swipe" (contextmenu)="$event.preventDefault()"
+             (pointerdown)="handlers.swipe.down($event)" (pointermove)="handlers.swipe.move($event)"
+             (pointerup)="handlers.swipe.up($event)" (pointercancel)="handlers.swipe.cancel($event)">Swipe me — any direction</div>
+        <div class="gesture-surface gesture-pinch gesture-claims" id="gesture_pinch_zoom" (contextmenu)="$event.preventDefault()"
+             (pointerdown)="handlers.pinch.down($event)" (pointermove)="handlers.pinch.move($event)"
+             (pointerup)="handlers.pinch.up($event)" (pointercancel)="handlers.pinch.cancel($event)">
+          <div class="gesture-pinch-inner" [style.transform]="'scale(' + zoom() + ')'">Pinch to zoom</div>
+        </div>
+        <ul class="gesture-list" id="gesture_scroll_list">
+          @for (row of rows; track row.id) {
+            <li class="gesture-row" [id]="row.id">{{ row.text }}</li>
+          }
+        </ul>
+        <button class="action link" id="btn_gestures_back" (click)="closeGestures()">‹ Back to Showcase</button>
+        @if (lines()['gestures-screen']; as line) {
+          <p class="result-line" [class.success]="line.ok" [class.error]="!line.ok">{{ line.text }}</p>
+        }
+      </section>
+    } @else if (detail(); as depth) {
+      <section class="card">
+        <h2 class="card-title">{{ detailName(depth) }}</h2>
+        <p class="card-text">Opening this screen logged a screen view named:</p>
+        <p class="card-text mono">{{ detailName(depth) }}</p>
+        <p class="card-text">The referrer is the screen you navigated from. Going back logs the previous screen again, with this one as its referrer.</p>
+      </section>
+      <section class="card">
+        <h2 class="card-title">Referrer chain</h2>
+        <p class="card-text">Push another detail screen to see the chain advance by one, then pop back through it. Depth {{ depth }} of {{ maxDepth }}.</p>
+        <button class="action" id="btn_showcase_push_detail" [disabled]="depth >= maxDepth" (click)="pushDetail(depth)">{{ depth >= maxDepth ? 'Chain limit reached' : 'Push another' }}</button>
+        <button class="action secondary" id="btn_showcase_back" (click)="back()">Back</button>
+      </section>
+    } @else {
       @for (f of features; track f.id) {
         <section class="card">
           <h2 class="card-title">{{ f.title }}</h2>
@@ -21,8 +65,11 @@ interface Line { ok: boolean; text: string }
 
           @switch (f.id) {
             @case ('taps') {
-              <p class="card-text">Taps: {{ taps() }}</p>
-              <button class="action" [disabled]="!enabled()" (click)="tap()">Tap</button>
+              <button class="action" id="btn_showcase_tap" (click)="taps.set(taps() + 1)">Tap me</button>
+              <p class="card-text" id="txt_showcase_taps">{{ tapsText() }}</p>
+            }
+            @case ('gestures') {
+              <button class="action secondary" id="btn_open_gestures" [disabled]="!enabled()" (click)="openGestures()">Open Gestures</button>
             }
             @case ('text') {
               <input class="field-input" type="text" placeholder="Type something" autocomplete="off" [(ngModel)]="text">
@@ -30,19 +77,37 @@ interface Line { ok: boolean; text: string }
               <button class="action" [disabled]="!enabled()" (click)="act('text-masked')">Log text (masked)</button>
               <button class="action secondary" [disabled]="!enabled()" (click)="act('text-plain')">Log text (plain)</button>
             }
+            @case ('text-capture') {
+              <div class="text-field">
+                <label class="field-label" for="field_showcase_note">Plain field</label>
+                <input class="field-input" id="field_showcase_note" type="text" autocomplete="off" placeholder="Anything you type is captured">
+              </div>
+              <div class="text-field">
+                <label class="field-label" for="field_showcase_secret">Masked field</label>
+                <input class="field-input" id="field_showcase_secret" type="text" autocomplete="off" placeholder="SECRET-1234">
+              </div>
+            }
             @case ('custom-event') {
-              <p class="card-meta">{{ customEventValues }} · level {{ customEventLevel }}</p>
-              <button class="action" [disabled]="!enabled()" (click)="act('custom-event')">Log custom event</button>
+              <app-custom-event-body />
             }
             @case ('signal') {
-              <button class="action" [disabled]="!enabled()" (click)="act('signal-nested')">Log nested signal</button>
-              <button class="action secondary" [disabled]="!enabled()" (click)="act('signal-flat')">Log flat signal</button>
+              <app-signal-body />
             }
             @case ('exception') {
-              <button class="action" [disabled]="!enabled()" (click)="act('exception')">Log handled exception</button>
+              <button class="action" id="btn_showcase_exception" [disabled]="!enabled()" (click)="reportException()">Log a handled exception</button>
+              @if (exception(); as line) {
+                <p class="result-line" id="txt_showcase_exception_result" [class.success]="line.ok" [class.error]="!line.ok">{{ line.text }}</p>
+              }
+            }
+            @case ('capture') {
+              <button class="action" id="btn_capture_disable" (click)="capture('disable')">Disable SDK</button>
+              <button class="action" id="btn_capture_enable" (click)="capture('enable')">Re-enable SDK</button>
+              @if (captureState(); as line) {
+                <p class="result-line" id="txt_capture_state" [class.success]="line.ok" [class.error]="!line.ok">{{ line.text }}</p>
+              }
             }
             @case ('screen-view') {
-              <button class="action" [disabled]="!enabled()" (click)="openDetail()">Open screen view chain</button>
+              <button class="action" id="btn_showcase_open_detail" (click)="openDetail()">Open a detail screen</button>
               <button class="action secondary" [disabled]="!enabled()" (click)="direct()">Direct names</button>
               @if (directResults().length) {
                 <ul class="result-log">
@@ -86,18 +151,6 @@ interface Line { ok: boolean; text: string }
           }
         </section>
       }
-    } @else {
-      <section class="card">
-        <h2 class="card-title">Screen view chain</h2>
-        <p class="card-text">{{ chain().length ? chain().join(' › ') : 'No screen open' }}</p>
-        <p class="card-meta">Depth {{ chain().length }} of {{ maxDepth }}</p>
-        <button class="action" [disabled]="!enabled()" (click)="openNext()">Open next screen</button>
-        <button class="action secondary" [disabled]="!enabled()" (click)="closeTop()">Close top screen</button>
-        <button class="action link" (click)="detail.set(false)">‹ Back to Showcase</button>
-        @if (lines()['chain']; as line) {
-          <p class="result-line" [class.success]="line.ok" [class.error]="!line.ok">{{ line.text }}</p>
-        }
-      </section>
     }
   `
 })
@@ -106,16 +159,24 @@ export class BehaviourShowcase {
   readonly enabled = this.acoustic.sdkEnabled;
   readonly features = FEATURES;
   readonly maxDepth = MAX_DEPTH;
-  readonly nestedSignal = NESTED_SIGNAL;
-  readonly flatSignal = FLAT_SIGNAL;
-  readonly customEventName = CUSTOM_EVENT.name;
-  readonly customEventData = CUSTOM_EVENT.values;
-  readonly customEventLevel = CUSTOM_EVENT.level;
-  readonly customEventValues = JSON.stringify(CUSTOM_EVENT.values);
   readonly taps = signal(0);
+  readonly tapsText = computed(() => tapsLine(this.taps()));
   readonly lines = signal<Record<string, Line>>({});
-  readonly detail = signal(false);
-  readonly chain = signal<string[]>([]);
+  readonly exception = signal<Line | null>(null);
+  readonly captureState = signal<Line | null>(null);
+  /** The view on top of the Showcase's stack (kept in the service, so it outlives this component), null on the list of cards. */
+  readonly view = computed(() => {
+    const stack = this.acoustic.views()['showcase'] ?? [];
+    return stack.length ? viewFor(stack[stack.length - 1]) : null;
+  });
+  readonly detail = computed(() => {
+    const view = this.view();
+    return view?.kind === 'detail' ? view.depth : null;
+  });
+  readonly lastGesture = signal(gestureLabel());
+  readonly zoom = signal(1);
+  readonly rows = gestureRows();
+  handlers = this.newGestureHandlers();
   readonly directResults = signal<DirectResult[]>([]);
   readonly configOut = signal('');
   text = '';
@@ -126,10 +187,6 @@ export class BehaviourShowcase {
   private readonly actions: Record<string, [string, () => Promise<unknown>, string?]> = {
     'text-masked': ['text', () => this.acoustic.textChange('showcase_txt', { text: this.text })],
     'text-plain': ['text', () => this.acoustic.textChange('showcase_txt', { text: this.text, masked: false })],
-    'custom-event': ['custom-event', () => this.acoustic.customEvent(this.customEventName, this.customEventData, this.customEventLevel)],
-    'signal-nested': ['signal', () => this.acoustic.signal(this.nestedSignal)],
-    'signal-flat': ['signal', () => this.acoustic.signal(this.flatSignal)],
-    'exception': ['exception', () => this.acoustic.exception('Showcase handled exception', 'Error: showcase\n    at showcase (behaviour-showcase.ts)', false)],
     'identity-default': ['identity', () => this.acoustic.identity('Email', 'defaults@example.com')],
     'identity-explicit': ['identity', () => this.acoustic.identity('Email', 'explicit@example.com', 'accountRegistered', { registrationMethod: 'email' })],
     'config-set': ['config', () => this.acoustic.setConfigItem(this.configKey, this.configValue, this.configModule)],
@@ -162,9 +219,16 @@ export class BehaviourShowcase {
     );
   }
 
-  tap(): void {
-    this.taps.update((n) => n + 1);
-    this.run('taps', () => this.acoustic.click('showcase_tap', { count: this.taps() }));
+  async reportException(): Promise<void> {
+    const report = handledException();
+    const outcome = await attempt(() => this.acoustic.exception(report.message, report.stack, false));
+    this.exception.set({ ok: outcome.ok, text: exceptionLine(outcome) });
+  }
+
+  /** disable() and enable() also start and stop the page's screen views (AcousticService). */
+  async capture(method: 'disable' | 'enable'): Promise<void> {
+    const outcome = await attempt(() => (method === 'enable' ? this.acoustic.enable() : this.acoustic.disable()));
+    this.captureState.set({ ok: outcome.ok, text: captureLine(method, outcome) });
   }
 
   getItem(): void {
@@ -178,31 +242,41 @@ export class BehaviourShowcase {
     this.run('screen-view', async () => this.directResults.set(await runDirectCases(this.acoustic.plugin)));
   }
 
+  /** The detail chain: Showcase detail, then Showcase detail 2 to 5, each loaded with the previous one as referrer. */
   openDetail(): void {
-    this.chain.set([]);
-    this.lines.update(({ chain, ...rest }) => rest);
-    this.detail.set(true);
+    this.acoustic.openView('showcase', detailScreen(1));
   }
 
-  /** Each "next" screen loads with the previous one as referrer. */
-  openNext(): void {
-    const r = openScreen(this.chain(), 'Screen ' + (this.chain().length + 1));
-    if (r.blocked || !r.load) {
-      this.line('chain', false, 'Maximum depth reached');
-      return;
-    }
-    this.chain.set(r.chain);
-    this.run('chain', () => this.acoustic.screenLoad(r.load!.name, r.load!.referrer));
+  pushDetail(depth: number): void {
+    if (depth < MAX_DEPTH) this.acoustic.openView('showcase', detailScreen(depth + 1));
   }
 
-  closeTop(): void {
-    const r = closeScreen(this.chain());
-    if (!r.unload) {
-      this.line('chain', false, 'No screen to close');
-      return;
-    }
-    this.chain.set(r.chain);
-    this.run('chain', () => this.acoustic.screenUnload(r.unload!.name, r.unload!.referrer));
+  back(): void {
+    this.acoustic.closeView('showcase');
+  }
+
+  detailName(depth: number): string {
+    return detailScreen(depth);
+  }
+
+  openGestures(): void {
+    this.lastGesture.set(gestureLabel());
+    this.zoom.set(1);
+    this.lines.update(({ 'gestures-screen': screenLine, ...rest }) => rest);
+    this.handlers = this.newGestureHandlers();
+    this.screenLine(this.acoustic.openView('showcase', GESTURE_SCREEN).load);
+  }
+
+  closeGestures(): void {
+    this.screenLine(this.acoustic.closeView('showcase').unload);
+  }
+
+  private screenLine(step: Promise<ScreenOutcome> | null): void {
+    step?.then((outcome) => this.line('gestures-screen', outcome.ok, outcome.ok ? 'Queued' : outcome.message ?? 'failed'));
+  }
+
+  private newGestureHandlers() {
+    return createGestureHandlers((name) => this.lastGesture.set(gestureLabel(name)), (zoom) => this.zoom.set(zoom));
   }
 
   private line(id: string, ok: boolean, text: string): void {

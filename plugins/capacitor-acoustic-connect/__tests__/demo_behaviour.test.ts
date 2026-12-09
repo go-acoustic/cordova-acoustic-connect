@@ -86,6 +86,7 @@ describe('payloads', () => {
         { name: 'Account Name', value: 'Acme Corp' },
         { name: 'Account ID', value: '4815162342' },
       ],
+      cart: { items: 3, total: 24.99, coupon: null },
     });
     expect(core.FLAT_SIGNAL).toEqual({ signalType: 'pageview', pageCategory: 'behaviour-demo' });
   });
@@ -298,6 +299,266 @@ describe('config round trip scenario', () => {
   });
 });
 
+describe('screens', () => {
+  it('names the screens as the native and React Native samples do', () => {
+    expect(core.TAB_SCREENS).toEqual({ notification: 'Push', identity: 'Identity' });
+    expect(core.SUBTAB_SCREENS).toEqual({ actions: 'Behaviour', showcase: 'Showcase', verification: 'Verification' });
+    expect(core.GESTURE_SCREEN).toBe('Gestures');
+  });
+
+  it('loads the first screen without a referrer and leaves nothing', () => {
+    expect(core.moveScreen(null, 'Push')).toEqual({
+      current: { name: 'Push', referrer: null },
+      unload: null,
+      load: { name: 'Push', referrer: null },
+    });
+  });
+
+  it('enters the next screen from the current one and leaves the current one with the referrer it was entered with', () => {
+    expect(core.moveScreen({ name: 'Identity', referrer: 'Push' }, 'Behaviour')).toEqual({
+      current: { name: 'Behaviour', referrer: 'Identity' },
+      unload: { name: 'Identity', referrer: 'Push' },
+      load: { name: 'Behaviour', referrer: 'Identity' },
+    });
+  });
+
+  it('logs nothing for a move to the current screen', () => {
+    const current = { name: 'Push', referrer: null };
+    expect(core.moveScreen(current, 'Push')).toEqual({ current, unload: null, load: null });
+  });
+
+  function trackerWith(A: Record<string, jest.Mock>) {
+    const calls: string[] = [];
+    A.logScreenViewContextLoad.mockImplementation((name: string, referrer: string | null) => {
+      calls.push(`LOAD ${name} <- ${referrer}`);
+      return Promise.resolve();
+    });
+    A.logScreenViewContextUnload.mockImplementation((name: string, referrer: string | null) => {
+      calls.push(`UNLOAD ${name} <- ${referrer}`);
+      return Promise.resolve();
+    });
+    return { tracker: core.createScreenTracker(() => A), calls };
+  }
+
+  async function settled(steps: { unload: Promise<unknown> | null; load: Promise<unknown> | null }) {
+    return { unload: await steps.unload, load: await steps.load };
+  }
+
+  it('logs nothing before the SDK is enabled, then loads the screen on display', async () => {
+    const { tracker, calls } = trackerWith(makeApi());
+    expect(tracker.show('Push')).toEqual({ unload: null, load: null });
+    expect(tracker.show('Identity')).toEqual({ unload: null, load: null });
+    expect(await settled(tracker.setEnabled(true))).toEqual({ unload: null, load: { ok: true } });
+    expect(calls).toEqual(['LOAD Identity <- null']);
+    expect(tracker.current()).toBe('Identity');
+  });
+
+  it('logs the demo walk from launch to Verification in order', async () => {
+    const { tracker, calls } = trackerWith(makeApi());
+    tracker.show('Push');
+    let last = tracker.setEnabled(true);
+    for (const name of ['Identity', 'Behaviour', 'Showcase', 'Gestures', 'Showcase', 'Verification']) {
+      last = tracker.show(name);
+    }
+    expect(tracker.show('Verification')).toEqual({ unload: null, load: null });
+    await settled(last);
+    expect(calls).toEqual([
+      'LOAD Push <- null',
+      'LOAD Identity <- Push',
+      'UNLOAD Push <- null',
+      'LOAD Behaviour <- Identity',
+      'UNLOAD Identity <- Push',
+      'LOAD Showcase <- Behaviour',
+      'UNLOAD Behaviour <- Identity',
+      'LOAD Gestures <- Showcase',
+      'UNLOAD Showcase <- Behaviour',
+      'LOAD Showcase <- Gestures',
+      'UNLOAD Gestures <- Showcase',
+      'LOAD Verification <- Showcase',
+      'UNLOAD Showcase <- Gestures',
+    ]);
+  });
+
+  it('reports an UNLOAD refused after the LOAD and goes on with the next move', async () => {
+    const A = makeApi();
+    const { tracker, calls } = trackerWith(A);
+    tracker.show('Push');
+    await settled(tracker.setEnabled(true));
+    A.logScreenViewContextUnload.mockRejectedValueOnce(new Error('returned false'));
+    expect(await settled(tracker.show('Identity'))).toEqual({
+      unload: { ok: false, message: 'returned false' },
+      load: { ok: true },
+    });
+    await settled(tracker.show('Behaviour'));
+    expect(calls).toEqual([
+      'LOAD Push <- null',
+      'LOAD Identity <- Push',
+      'LOAD Behaviour <- Identity',
+      'UNLOAD Identity <- Push',
+    ]);
+  });
+
+  it('stops logging when disabled and loads the screen on display again when re-enabled', async () => {
+    const { tracker, calls } = trackerWith(makeApi());
+    tracker.show('Push');
+    await settled(tracker.setEnabled(true));
+    expect(tracker.setEnabled(false)).toEqual({ unload: null, load: null });
+    expect(tracker.show('Identity')).toEqual({ unload: null, load: null });
+    await settled(tracker.setEnabled(true));
+    expect(calls).toEqual(['LOAD Push <- null', 'LOAD Identity <- null']);
+  });
+
+  it('names the screen on display from the tab, the sub-tab and the view on top of the stack of the sub-tab', () => {
+    expect(core.screenFor({ tab: null, subtab: 'actions', stacks: {} })).toBeNull();
+    expect(core.screenFor({ tab: 'notification', subtab: 'showcase', stacks: { showcase: ['Gestures'] } })).toBe(
+      'Push',
+    );
+    expect(core.screenFor({ tab: 'identity', subtab: 'actions', stacks: {} })).toBe('Identity');
+    expect(core.screenFor({ tab: 'behaviour', subtab: 'actions', stacks: {} })).toBe('Behaviour');
+    expect(core.screenFor({ tab: 'behaviour', subtab: 'showcase', stacks: { showcase: [] } })).toBe('Showcase');
+    expect(core.screenFor({ tab: 'behaviour', subtab: 'showcase', stacks: { showcase: ['Gestures'] } })).toBe(
+      'Gestures',
+    );
+    expect(
+      core.screenFor({
+        tab: 'behaviour',
+        subtab: 'verification',
+        stacks: { showcase: ['Gestures'], verification: [] },
+      }),
+    ).toBe('Verification');
+  });
+
+  it('logs what the page reports only when it changes the screen on display', async () => {
+    const A = makeApi();
+    const calls: string[] = [];
+    A.logScreenViewContextLoad.mockImplementation((name: string, referrer: string | null) => {
+      calls.push(`LOAD ${name} <- ${referrer}`);
+      return Promise.resolve();
+    });
+    A.logScreenViewContextUnload.mockImplementation((name: string, referrer: string | null) => {
+      calls.push(`UNLOAD ${name} <- ${referrer}`);
+      return Promise.resolve();
+    });
+    const screens = core.createPageScreens(() => A);
+    expect(screens.showSubtab('showcase')).toEqual({ unload: null, load: null });
+    screens.showTab('notification');
+    screens.setEnabled(true);
+    screens.showTab('behaviour');
+    screens.open('showcase', 'Gestures');
+    const none = { unload: null, load: null };
+    expect(screens.showSubtab('showcase')).toEqual(none);
+    expect(screens.showTab('behaviour')).toEqual(none);
+    const last = screens.back('showcase');
+    await settled(last);
+    expect(calls).toEqual([
+      'LOAD Push <- null',
+      'LOAD Showcase <- Push',
+      'UNLOAD Push <- null',
+      'LOAD Gestures <- Showcase',
+      'UNLOAD Showcase <- Push',
+      'LOAD Showcase <- Gestures',
+      'UNLOAD Gestures <- Showcase',
+    ]);
+    expect(screens.current()).toBe('Showcase');
+  });
+
+  it('reports a plugin without the screen view calls', async () => {
+    const tracker = core.createScreenTracker(() => ({}));
+    tracker.show('Push');
+    expect(await settled(tracker.setEnabled(true))).toEqual({
+      unload: null,
+      load: { ok: false, message: 'This plugin version has no logScreenViewContextLoad' },
+    });
+  });
+});
+
+describe('gestures', () => {
+  it("keeps the Android samples' screen name, thresholds and zoom limits", () => {
+    expect(core.GESTURE_SCREEN).toBe('Gestures');
+    expect(core.LONG_PRESS_MS).toBe(500);
+    expect(core.DOUBLE_TAP_MS).toBe(300);
+    expect(core.SWIPE_THRESHOLD).toBe(48);
+    expect(core.MIN_ZOOM).toBe(0.5);
+    expect(core.MAX_ZOOM).toBe(4);
+  });
+
+  it('words the status line as the Android samples do', () => {
+    expect(core.gestureLabel()).toBe('Last gesture: none');
+    expect(core.gestureLabel('longPress')).toBe('Last gesture: longPress');
+  });
+
+  it('lists 40 rows named from 1, with the ids of the Compose sample', () => {
+    const rows = core.gestureRows();
+    expect(rows).toHaveLength(40);
+    expect(rows[0]).toEqual({ id: 'gesture_row_0', text: 'Scrollable row 1' });
+    expect(rows[39]).toEqual({ id: 'gesture_row_39', text: 'Scrollable row 40' });
+  });
+
+  describe('swipeName', () => {
+    it('is no swipe when neither axis reaches the threshold', () => {
+      expect(core.swipeName(47, 47)).toBeNull();
+      expect(core.swipeName(0, 0)).toBeNull();
+      expect(core.swipeName(-47.9, 47.9)).toBeNull();
+    });
+
+    it('names the direction from the sign of the travel (y grows downwards)', () => {
+      expect(core.swipeName(100, 0)).toBe('swipeRight');
+      expect(core.swipeName(-100, 0)).toBe('swipeLeft');
+      expect(core.swipeName(0, 100)).toBe('swipeDown');
+      expect(core.swipeName(0, -100)).toBe('swipeUp');
+    });
+
+    it('resolves a diagonal to its larger axis and a perfect diagonal to horizontal', () => {
+      expect(core.swipeName(200, 120)).toBe('swipeRight');
+      expect(core.swipeName(120, 200)).toBe('swipeDown');
+      expect(core.swipeName(-120, -200)).toBe('swipeUp');
+      expect(core.swipeName(100, 100)).toBe('swipeRight');
+      expect(core.swipeName(-100, 100)).toBe('swipeLeft');
+    });
+
+    it('swipes when only one axis reaches the threshold, and at exactly the threshold', () => {
+      expect(core.swipeName(60, 10)).toBe('swipeRight');
+      expect(core.swipeName(10, -60)).toBe('swipeUp');
+      expect(core.swipeName(48, 0)).toBe('swipeRight');
+    });
+  });
+
+  it('calls a press long from 500 ms and a shorter one a tap', () => {
+    expect(core.pressName(0)).toBe('tap');
+    expect(core.pressName(499)).toBe('tap');
+    expect(core.pressName(500)).toBe('longPress');
+    expect(core.pressName(2000)).toBe('longPress');
+  });
+
+  it('calls a tap double when it starts within 300 ms of the last release', () => {
+    expect(core.isDoubleTap(1000, 1100)).toBe(true);
+    expect(core.isDoubleTap(1000, 1300)).toBe(true);
+    expect(core.isDoubleTap(1000, 1301)).toBe(false);
+    expect(core.isDoubleTap(null, 1100)).toBe(false);
+    expect(core.isDoubleTap(undefined, 1100)).toBe(false);
+  });
+
+  it('measures the distance between two points', () => {
+    expect(core.distance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
+    expect(core.distance({ x: 10, y: 10 }, { x: 10, y: 10 })).toBe(0);
+  });
+
+  it('names a pinch from the change of distance, none when still or without a start', () => {
+    expect(core.pinchName(50, 80)).toBe('zoomIn');
+    expect(core.pinchName(80, 50)).toBe('zoomOut');
+    expect(core.pinchName(50, 50)).toBeNull();
+    expect(core.pinchName(null, 50)).toBeNull();
+    expect(core.pinchName(0, 50)).toBeNull();
+  });
+
+  it('keeps the zoom between 0.5 and 4', () => {
+    expect(core.clampZoom(1, 2)).toBe(2);
+    expect(core.clampZoom(1, 0.8)).toBeCloseTo(0.8);
+    expect(core.clampZoom(3, 2)).toBe(4);
+    expect(core.clampZoom(1, 0.1)).toBe(0.5);
+  });
+});
+
 describe('showcase features', () => {
   it('lists each feature once with a title and description', () => {
     const ids = core.FEATURES.map((f: { id: string }) => f.id);
@@ -305,6 +566,7 @@ describe('showcase features', () => {
     expect(ids).toEqual(
       expect.arrayContaining([
         'taps',
+        'gestures',
         'text',
         'custom-event',
         'signal',
@@ -359,8 +621,23 @@ describe('Demo page wiring', () => {
   });
 
   it('has the containers the renderer fills', () => {
-    for (const id of ['showcaseList', 'showcaseDetail', 'verificationList']) {
+    for (const id of ['showcaseList', 'showcaseDetail', 'verificationList', 'verificationIntro', 'verificationView']) {
       expect(html).toContain('id="' + id + '"');
+    }
+  });
+
+  it('has the hub buttons of the sample UI contract on the Showcase and Verification sub-tab buttons, in both pages', () => {
+    const capacitorHtml: string = readFileSync(join(demo, '..', '..', 'DemoCapacitor', 'src', 'index.html'), 'utf8');
+    for (const page of [html, capacitorHtml]) {
+      expect(page).toMatch(/<button class="subtab-btn" id="btn_open_showcase" data-subtab="showcase"/);
+      expect(page).toMatch(/<button class="subtab-btn" id="btn_open_verification" data-subtab="verification"/);
+    }
+  });
+
+  it('has the containers of the views in the DemoCapacitor page', () => {
+    const capacitorHtml: string = readFileSync(join(demo, '..', '..', 'DemoCapacitor', 'src', 'index.html'), 'utf8');
+    for (const id of ['showcaseGestures', 'verificationIntro', 'verificationView']) {
+      expect(capacitorHtml).toContain('id="' + id + '"');
     }
   });
 });

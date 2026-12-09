@@ -23,6 +23,11 @@ class AcousticConnectPlugin : Plugin() {
     private lateinit var connect: AcousticConnect
 
     override fun load() {
+        // Capacitor's CapacitorCookies plugin has set its own default CookieHandler by now (core plugins load before
+        // app plugins), and that handler fails every post of the SDK (see CookieHandlerCompat). A push can have
+        // started the SDK in this process before the bridge loaded, with no call to enable() or init() to follow
+        // (autoEnable off, or an app that only checks isSdkEnabled()): replace the handler here, for every path.
+        CookieHandlerCompat.install()
         val config = NativeConfig.from(getConfig().configJSON) { Log.w(TAG, it) }
         connect = AcousticConnect(
             ConnectSdkImpl(activityProvider = { activity }),
@@ -58,6 +63,7 @@ class AcousticConnectPlugin : Plugin() {
     @PluginMethod fun getSdkVersion(call: PluginCall) = connect.getSdkVersion(CallReply(call))
     @PluginMethod fun isSdkEnabled(call: PluginCall) = connect.isSdkEnabled(CallReply(call))
     @PluginMethod fun flushQueues(call: PluginCall) = connect.flushQueues(CallReply(call))
+    @PluginMethod fun logWebEvent(call: PluginCall) = connect.logWebEvent(bridge?.webView, call.dataOrEmpty(), CallReply(call))
     @PluginMethod fun setCurrentScreenName(call: PluginCall) = connect.setCurrentScreenName(call.dataOrEmpty(), CallReply(call))
     @PluginMethod fun logCustomEvent(call: PluginCall) = connect.logCustomEvent(call.dataOrEmpty(), CallReply(call))
     @PluginMethod fun logSignal(call: PluginCall) = connect.logSignal(call.dataOrEmpty(), CallReply(call))

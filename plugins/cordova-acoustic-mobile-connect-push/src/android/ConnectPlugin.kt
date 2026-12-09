@@ -190,6 +190,9 @@ class ConnectPlugin : CordovaPlugin() {
                     PluginResult(PluginResult.Status.OK, Connect.getLibraryVersion())
                 ); true
             }
+            ACTION_LOG_WEB_EVENT -> {
+                handleLogWebEvent(args, callbackContext); true
+            }
             else -> {
                 callbackContext.sendPluginResult(
                     PluginResult(PluginResult.Status.INVALID_ACTION, action)
@@ -564,6 +567,24 @@ class ConnectPlugin : CordovaPlugin() {
     }
 
     /**
+     * Logs a tap or gesture the page script (www/WebGestures.js) saw on a page element. Resolves
+     * whether the SDK queued it.
+     */
+    internal fun handleLogWebEvent(args: JSONArray, callbackContext: CallbackContext) {
+        val event = args.optJSONObject(0)
+        val activity = cordova.activity
+        if (event == null || activity == null) {
+            callbackContext.sendPluginResult(PluginResult(PluginResult.Status.OK, false))
+            return
+        }
+        activity.runOnUiThread {
+            callbackContext.sendPluginResult(
+                PluginResult(PluginResult.Status.OK, WebEventLogger.log(webView.view, event))
+            )
+        }
+    }
+
+    /**
      * Flushes queued Analytics events to the collector immediately.
      */
     internal fun handleFlushQueues(callbackContext: CallbackContext) {
@@ -587,9 +608,9 @@ class ConnectPlugin : CordovaPlugin() {
     }
 
     /**
-     * Updates the logical screen name reported to the Connect SDK.
-     * Call this on every tab/page navigation so the server sees distinct
-     * screen identifiers (e.g. "notification_screen", "identity_screen").
+     * Names the screen later events are attributed to and logs no screen view,
+     * as on iOS: a page logs its own screens with logScreenViewContextLoad /
+     * logScreenViewContextUnload.
      */
     internal fun handleSetCurrentScreenName(args: JSONArray, callbackContext: CallbackContext) {
         val name = args.optString(0, "").trim()
@@ -603,11 +624,7 @@ class ConnectPlugin : CordovaPlugin() {
         }
         activity.runOnUiThread {
             try {
-                // Use logScreenview (type-2 event queued directly) instead of
-                // resumeConnect, which calls Logger.a() internally, triggers
-                // addJavascriptInterface while the page is live, and causes a
-                // WebView reload → deviceready re-fires → infinite blinking loop.
-                Connect.logScreenview(activity, name, ConnectScreenviewType.LOAD, null)
+                Connect.setCurrentLogicalPageName(name)
                 callbackContext.success()
             } catch (t: Throwable) {
                 Log.w(TAG, "setCurrentScreenName threw: ${t.message}")
@@ -1054,7 +1071,7 @@ class ConnectPlugin : CordovaPlugin() {
                 .use { it.readText() }
             parseNativeConfig(json)
         } catch (t: Throwable) {
-            NativeConfig(useRelease = false, killSwitchEnabled = false, killSwitchUrl = null)
+            NativeConfig(useRelease = true, killSwitchEnabled = false, killSwitchUrl = null)
         }
     }
 
@@ -1066,7 +1083,7 @@ class ConnectPlugin : CordovaPlugin() {
             val obj = JSONObject(json)
             NativeConfig(
                 pushEnabled = obj.optBoolean("pushEnabled", true),
-                useRelease = obj.optBoolean("useRelease", false),
+                useRelease = obj.optBoolean("useRelease", true),
                 killSwitchEnabled = obj.optBoolean("killSwitchEnabled", false),
                 killSwitchUrl = obj.optString("killSwitchUrl", "").ifBlank { null },
                 locationLoggingEnabled = if (obj.has("locationLoggingEnabled") && !obj.isNull("locationLoggingEnabled")) {
@@ -1081,7 +1098,7 @@ class ConnectPlugin : CordovaPlugin() {
                 }
             )
         } catch (t: Throwable) {
-            NativeConfig(useRelease = false, killSwitchEnabled = false, killSwitchUrl = null)
+            NativeConfig(useRelease = true, killSwitchEnabled = false, killSwitchUrl = null)
         }
     }
 
@@ -1318,6 +1335,8 @@ class ConnectPlugin : CordovaPlugin() {
         internal const val ACTION_LOG_LOCATION = "logLocation"
         internal const val ACTION_LOG_LOCATION_UPDATE = "logLocationUpdate"
         internal const val ACTION_GET_SDK_VERSION           = "getSdkVersion"
+        // Sent by www/WebGestures.js, not by the public API.
+        internal const val ACTION_LOG_WEB_EVENT             = "logWebEvent"
 
         internal const val PUSH_MODE_AUTOMATIC = "automatic"
         // Android Connect SDK only supports automatic mode.

@@ -18,7 +18,7 @@ class NativeConfigTest {
         assertEquals(NativeConfig(), config)
         assertNull(config.appKey)
         assertTrue(config.autoEnable)
-        assertFalse(config.useRelease)
+        assertTrue(config.useRelease)
         assertFalse(config.killSwitchEnabled)
         assertNull(config.locationLoggingEnabled)
         assertNull(config.screenCaptureEnabled)
@@ -56,7 +56,7 @@ class NativeConfigTest {
 
     @Test fun aValueOfTheWrongTypeIsIgnoredWithAWarning() {
         val config = parse("""{"useRelease":"yes","killSwitchEnabled":1,"appKey":5,"locationLoggingEnabled":"no","pushEnabled":"true"}""")
-        assertFalse(config.useRelease)
+        assertTrue(config.useRelease)
         assertFalse(config.killSwitchEnabled)
         assertNull(config.appKey)
         assertNull(config.locationLoggingEnabled)
@@ -103,7 +103,7 @@ class AcousticConnectConfigTest {
         sdk.version = "11.1.10-beta"
         bridge(NativeConfig()).enable(enableOptions(), RecordingReply())
         assertEquals(listOf("DisplayLogging", "GoogleWebViewEnabled", "KillSwitchEnabled"), sdk.configUpdates.map { it.first })
-        assertEquals(listOf("true", "false", "false"), sdk.configUpdates.map { it.second })
+        assertEquals(listOf("false", "false", "false"), sdk.configUpdates.map { it.second })
     }
 
     @Test fun enable_layoutCaptureIsOffByDefaultOnAnSdkThatCannotFinishAWebViewLayout() {

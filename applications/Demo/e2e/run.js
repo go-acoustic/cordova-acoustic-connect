@@ -91,15 +91,50 @@ function parseArgs(argv) {
 }
 
 function tail(text, lines) {
-    return String(text || '').trim().split('\n').slice(-lines).join(' | ');
+    return String(text || '').replace(/\u001b\[[0-9;]*m/g, '').trim().split(/\r?\n/).slice(-lines).join(' | ');
 }
 
+const MAX_ERROR_LINES = 12;
+
+// CocoaPods prints its "[!]" error before the Ruby backtrace, so the last lines of a pod failure are only the backtrace.
+function failureDetail(output) {
+    const lines = String(output || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/);
+    const inner = [];
+    const errors = [];
+    const ends = function (line) {
+        return line.startsWith('[!]') || /Command failed( with exit code \d+)?:/.test(line) ||
+            /^\s*(\/|<internal:).*:\d+:in /.test(line) || /^\s+at /.test(line);
+    };
+    for (let i = 0; i < lines.length; i += 1) {
+        const failed = /Command failed with exit code (\d+): (.+)$/.exec(lines[i]);
+        const failedSync = /Command failed: (.+)$/.exec(lines[i]);
+        const text = failed ? failed[2].trim() + ' exited ' + failed[1] : failedSync ? failedSync[1].trim() + ' failed' : null;
+        if (text && inner.indexOf(text) === -1) inner.push(text);
+        if (lines[i].startsWith('[!]')) {
+            const block = [lines[i].trim()];
+            for (let j = i + 1; j < lines.length && !ends(lines[j]) && block.length < MAX_ERROR_LINES; j += 1) {
+                if (lines[j].trim()) block.push(lines[j].trim());
+            }
+            const blockText = block.join(' ');
+            if (errors.indexOf(blockText) === -1) errors.push(blockText);
+        }
+    }
+    return { inner: inner, errors: errors };
+}
 
 async function runStep(deps, label, command, options) {
     const result = await deps.exec(command[0], command[1], options);
     if (result.code !== 0) {
-        const error = new Error(label + ' failed: exit ' + result.code + ': ' + tail(result.stderr || result.stdout, 3));
+        const detail = failureDetail((result.stdout || '') + '\n' + (result.stderr || ''));
+        const error = new Error(label + ' failed: ' + command[0] + ' exited ' + result.code +
+            (detail.inner.length ? ' (' + detail.inner.join('; ') + ')' : '') + ': ' +
+            (detail.errors.length ? detail.errors.join(' | ') + ' | last lines: ' : '') + tail(result.stderr || result.stdout, 3) +
+            ' (full output in the report, under "Output of the failed step")');
         error.step = label;
+        error.output = {
+            step: label, command: [command[0]].concat(command[1]).join(' '), code: result.code,
+            stdout: result.stdout || '', stderr: result.stderr || ''
+        };
         throw error;
     }
     return result;
@@ -148,6 +183,7 @@ async function runE2E(opts, deps) {
     let device = platform === 'ios' ? 'iOS simulator ' + opts.device : 'unknown';
     let configKeysDiffering = [];
     let cmd = null;
+    let failedStep = null;
 
     const sink = await deps.startSink({ outDir: path.join(outDir, 'captures') });
     const sinkUrl = 'http://localhost:' + sink.port;
@@ -275,6 +311,7 @@ async function runE2E(opts, deps) {
         }
     } catch (error) {
         notes.push(error.message);
+        if (error.output) failedStep = error.output;
     } finally {
         // however the run ended, the app and the Demo are put back
         if (cmd) {
@@ -305,10 +342,11 @@ async function runE2E(opts, deps) {
             configKeysDiffering: configKeysDiffering,
             extraConnectConfig: opts.connectConfig
         },
-        done: done, evaluation: evaluation, messageCount: messages.length, reverted: reverted, notes: notes
+        done: done, evaluation: evaluation, messageCount: messages.length, reverted: reverted, notes: notes,
+        failedStep: failedStep
     }));
 
-    return { verdict: verdict, exitCode: report.exitCodeFor(verdict), outDir: outDir, reportPath: reportPath };
+    return { verdict: verdict, exitCode: report.exitCodeFor(verdict), outDir: outDir, reportPath: reportPath, failedStep: failedStep };
 }
 
 // ── real dependencies ──────────────────────────────────────────────────────────────────
@@ -390,6 +428,11 @@ async function main() {
             try {
                 report.failureLines(fs.readFileSync(result.reportPath, 'utf8')).forEach(function (line) { console.log('  ' + line); });
             } catch (_) { /* the report could not be read: the verdict above stands */ }
+        }
+        if (result.failedStep) {
+            const s = result.failedStep;
+            console.log('Output of the failed step (' + s.step + ': ' + s.command + ', exit ' + s.code + '):');
+            console.log('--- stdout\n' + s.stdout + '\n--- stderr\n' + s.stderr);
         }
         process.exit(result.exitCode);
     } catch (error) {

@@ -89,21 +89,21 @@ describe('variant selection', () => {
     it('defaults to release when ConnectConfig.json is absent', () => {
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('selects debug when useRelease is false', () => {
         writeConfig(DEBUG_CONFIG);
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnectDebug', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnectDebug', '>= 2.2.35'");
     });
 
     it('selects release when useRelease is true', () => {
         writeConfig(RELEASE_CONFIG);
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('defaults to release and warns when ConnectConfig.json is malformed', () => {
@@ -111,7 +111,7 @@ describe('variant selection', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('parse error'));
         warn.mockRestore();
     });
@@ -139,7 +139,7 @@ describe('iOSVersion override', () => {
         writePodfile('OLD');
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('below the minimum supported'));
         warn.mockRestore();
     });
@@ -149,7 +149,7 @@ describe('iOSVersion override', () => {
         writePodfile('OLD');
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('is not a valid version string'));
         warn.mockRestore();
     });
@@ -158,7 +158,7 @@ describe('iOSVersion override', () => {
         writeConfig({ Connect: { AppKey: 'k', PostMessageUrl: 'u', useRelease: true, iOSVersion: '' } });
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.1.51'");
+        expect(readPodfile()).toContain("pod 'AcousticConnect', '>= 2.3.4'");
     });
 
     it('accepts a version exactly at the minimum', () => {
@@ -199,6 +199,19 @@ describe('Podfile generation', () => {
         expect(pf).toContain("source 'https://cdn.cocoapods.org/'");
         expect(pf).toContain("source 'https://github.com/CocoaPods/Specs.git'");
         expect(pf).toContain("install! 'cocoapods', :warn_for_unused_master_specs_repo => false");
+    });
+
+    it('lists the Acoustic PodSpecs repo first, ahead of the CocoaPods sources', () => {
+        // CocoaPods trunk is read-only from 2 December 2026; later Connect SDK
+        // versions are only published to go-acoustic/PodSpecs.
+        writeConfig(DEBUG_CONFIG);
+        writePodfile('OLD');
+        hook(makeContext(tmpDir));
+        const pf = readPodfile();
+        const podSpecs = pf.indexOf("source 'https://github.com/go-acoustic/PodSpecs.git'");
+        expect(podSpecs).toBeGreaterThan(-1);
+        expect(podSpecs).toBeLessThan(pf.indexOf("source 'https://cdn.cocoapods.org/'"));
+        expect(podSpecs).toBeLessThan(pf.indexOf("source 'https://github.com/CocoaPods/Specs.git'"));
     });
 
     it('uses project name from .xcodeproj directory', () => {
@@ -255,7 +268,7 @@ describe("the pods of the app's other plugins", () => {
         'use_frameworks!',
         "target 'App' do",
         "\tproject 'App.xcodeproj'",
-        "\tpod 'AcousticConnectDebug', '>= 2.1.51'",
+        "\tpod 'AcousticConnectDebug', '>= 2.2.35'",
         "\tpod 'Firebase/Messaging', '11.8.0'",
         "\tpod 'SomeOtherPod', :git => 'https://example.com/some.git', :tag => '1.2.3'",
         '\t# pod \'Commented\', \'1.0\'',
@@ -275,7 +288,7 @@ describe("the pods of the app's other plugins", () => {
         writePodfile(WITH_FIREBASE);
         hook(makeContext(tmpDir));
         expect(podLines(readPodfile())).toEqual([
-            "\tpod 'AcousticConnectDebug', '>= 2.1.51'",
+            "\tpod 'AcousticConnectDebug', '>= 2.2.35'",
             "\tpod 'Firebase/Messaging', '11.8.0'",
             "\tpod 'SomeOtherPod', :git => 'https://example.com/some.git', :tag => '1.2.3'",
         ]);
@@ -301,19 +314,40 @@ describe("the pods of the app's other plugins", () => {
         expect(readPodfile()).not.toContain('AcousticConnectDebug');
     });
 
+    it('keeps a source another plugin declared in the Podfile, after the Acoustic ones', () => {
+        writeConfig(DEBUG_CONFIG);
+        writePodfile("source 'https://specs.example.com/mirror.git'\nplatform :ios, '15.1'\n");
+        hook(makeContext(tmpDir));
+        const pf = readPodfile();
+        expect(pf).toContain("source 'https://specs.example.com/mirror.git'");
+        expect(pf.indexOf("source 'https://github.com/CocoaPods/Specs.git'"))
+            .toBeLessThan(pf.indexOf("source 'https://specs.example.com/mirror.git'"));
+    });
+
+    it('keeps a source that pods.json lists, once, and the same Podfile on every run', () => {
+        writeConfig(DEBUG_CONFIG);
+        writePodfile('OLD');
+        writePodsJson({ sources: { 'https://specs.example.com/mirror.git': { source: 'https://specs.example.com/mirror.git', count: 1 } } });
+        hook(makeContext(tmpDir));
+        const once = readPodfile();
+        expect(once.split("source 'https://specs.example.com/mirror.git'")).toHaveLength(2);
+        hook(makeContext(tmpDir));
+        expect(readPodfile()).toBe(once);
+    });
+
     it('puts back a pod that pods.json lists and the Podfile has already lost', () => {
         writeConfig(DEBUG_CONFIG);
-        writePodfile("target 'App' do\n\tproject 'App.xcodeproj'\n\tpod 'AcousticConnectDebug', '>= 2.1.51'\nend\n");
+        writePodfile("target 'App' do\n\tproject 'App.xcodeproj'\n\tpod 'AcousticConnectDebug', '>= 2.2.35'\nend\n");
         writePodsJson({
             libraries: {
                 'Firebase/Messaging': { name: 'Firebase/Messaging', spec: '11.8.0', count: 1 },
-                AcousticConnectDebug: { name: 'AcousticConnectDebug', spec: '>= 2.1.51', count: 1 },
+                AcousticConnectDebug: { name: 'AcousticConnectDebug', spec: '>= 2.2.35', count: 1 },
                 NoSpec: { name: 'NoSpec', spec: '', count: 1 },
             },
         });
         hook(makeContext(tmpDir));
         expect(podLines(readPodfile())).toEqual([
-            "\tpod 'AcousticConnectDebug', '>= 2.1.51'",
+            "\tpod 'AcousticConnectDebug', '>= 2.2.35'",
             "\tpod 'Firebase/Messaging', '11.8.0'",
             "\tpod 'NoSpec'",
         ]);
@@ -346,7 +380,7 @@ describe("the pods of the app's other plugins", () => {
         writeConfig(DEBUG_CONFIG);
         writePodfile('OLD');
         hook(makeContext(tmpDir));
-        expect(podLines(readPodfile())).toEqual(["\tpod 'AcousticConnectDebug', '>= 2.1.51'"]);
+        expect(podLines(readPodfile())).toEqual(["\tpod 'AcousticConnectDebug', '>= 2.2.35'"]);
     });
 
     it('finds the pods of the app target whatever it is named', () => {
@@ -372,7 +406,7 @@ describe('pods.json sync', () => {
         hook(makeContext(tmpDir));
         const libs = (readPodsJson() as any).libraries;
         expect(libs['AcousticConnectDebug']).toEqual({
-            name: 'AcousticConnectDebug', spec: '>= 2.1.51', count: 1,
+            name: 'AcousticConnectDebug', spec: '>= 2.2.35', count: 1,
         });
         expect(libs['AcousticConnect']).toBeUndefined();
     });
@@ -383,7 +417,7 @@ describe('pods.json sync', () => {
         hook(makeContext(tmpDir));
         const libs = (readPodsJson() as any).libraries;
         expect(libs['AcousticConnect']).toEqual({
-            name: 'AcousticConnect', spec: '>= 2.1.51', count: 1,
+            name: 'AcousticConnect', spec: '>= 2.3.4', count: 1,
         });
         expect(libs['AcousticConnectDebug']).toBeUndefined();
     });

@@ -22,17 +22,17 @@ The plugin turns layout capture off on those versions unless the app sets `scree
 `Connect.enable(appKey, url)` makes the SDK disable itself. The plugin sets it before enabling, through the
 no-argument `enable()`.
 
-**`Could not find io.github.go-acoustic:connect`.** The Connect betas are in a Maven tree that Capacitor's template
-does not list. Add it to `allprojects.repositories` in the app's `android/build.gradle` (see the README).
+**`Could not find io.github.go-acoustic:connect`.** With `useRelease: false` the Connect betas are in a Maven tree that
+Capacitor's template does not list. Add it to `allprojects.repositories` in the app's `android/build.gradle` (see the README).
 
 **`uses-sdk:minSdkVersion 24 cannot be smaller than version 26`.** Set `minSdkVersion = 26` in
 `android/variables.gradle`.
 
-**`connectSdkVersion '…' is outside the supported Connect Android range`.** The build accepts `[11.0.21, 12.0.0)` and
-a real version number, not `+` or `latest`. Set `-PconnectSdkVersion=x.y.z`, or leave it out.
+**`connectSdkVersion '…' is outside the supported Connect Android range`.** The build accepts a version in `[11.0.21, 12.0.0)`,
+or a range `[low, high)` inside it, not `+` or `latest`. Set `-PconnectSdkVersion=x.y.z`, or leave it out.
 
-**`useRelease is true but the Connect Android SDK version '…' is a beta`.** `useRelease` rejects every `-beta`
-version; the plugin's default is a release, so this comes from a beta you pinned. Pin a release version, leave
+**`useRelease is true but the Connect Android SDK version '…' is a beta`.** `useRelease` is `true` by default and
+rejects every `-beta` version; the plugin's default takes releases only, so this comes from a beta you pinned. Pin a release version, leave
 `androidVersion` out, or set `useRelease` to `false`.
 
 **Push does not start; the log says `pushEnabled is true but the push transport … is not in the app`.** The Android
@@ -62,6 +62,21 @@ app, and the Swift package ships it only inside `Connect.framework`. Add the Run
 **Every call rejects with `The Acoustic Connect iOS SDK is not linked`.** The plugin was built without the SDK: the
 app's Swift package graph or its Pods do not include it. Reinstall (`npx cap sync`, then resolve packages or
 `pod install`).
+
+**Xcode stops on two Connect packages ("multiple similar targets 'Connect', 'EOCore', 'Tealeaf' appear in package
+'connect-sp' and 'connectdebug-sp'"), or the build on two `Connect.framework`s.** The plugin links one SDK build (with
+Swift Package Manager the npm package's: `ConnectDebug-SP` in the beta package, `Connect-SP` in the public one; with CocoaPods
+the pod `useRelease` picks: `AcousticConnect`, or `AcousticConnectDebug` with `useRelease: false`), and the rich-push extensions
+still link the other one: an earlier version of the plugin or the other npm package added them, or `useRelease` changed since.
+Both have the module `Connect`. Run `npx cap sync ios`, then `npx acoustic-connect setup-ios-push` once more: it moves the
+extensions to the plugin's SDK. `npx acoustic-connect doctor` checks for it (`ios-connect-package`).
+
+**`pod install` cannot find the `AcousticConnect` or `AcousticConnectDebug` pod.** The versions the plugin takes (`AcousticConnect` 2.3.4 and later, `AcousticConnectDebug` 2.2.35 and later) are published only to the Acoustic
+spec repo: run `npx acoustic-connect setup-ios-pods`, which adds `go-acoustic/PodSpecs` as a source to `ios/App/Podfile`.
+
+**Taps and gestures on page elements are not logged on iOS.** They need the Connect iOS SDK 2.2.35 or later (2.3.4 or later of the
+release pod, which is the default with CocoaPods). With the public npm package on Swift Package Manager (it links `Connect-SP` from
+`2.1.51`) or an `iosVersion` below 2.2.35 nothing is logged.
 
 **`pod install` says the specs "required a higher minimum deployment target".** The CocoaPods route needs iOS 15.1;
 Capacitor's template targets 15.0. Raise `platform :ios` in the Podfile and the project's deployment target to `15.1`.

@@ -172,21 +172,16 @@ describe('Android', () => {
     expect(find(run(android({ 'android/variables.gradle': gradle })), 'min-sdk').status).toBe(status);
   });
 
-  it('wants the Connect Maven tree in android/build.gradle, unless useRelease takes Connect from Maven Central', () => {
-    expect(find(run(android()), 'maven').status).toBe('ok');
+  it('wants the Connect Maven tree in android/build.gradle only with useRelease false: by default Connect comes from Maven Central', () => {
+    const gradleWithoutTree = { 'android/build.gradle': 'allprojects { repositories { google() } }' };
+    const beta = (files: Record<string, unknown> = {}) =>
+      android({ 'capacitor.config.json': block({ useRelease: false }), ...files });
+    expect(find(run(beta()), 'maven').status).toBe('ok');
+    expect(find(run(beta(gradleWithoutTree)), 'maven').status).toBe('fail');
+    expect(find(run(android(gradleWithoutTree)), 'maven').status).toBe('skip');
     expect(
-      find(run(android({ 'android/build.gradle': 'allprojects { repositories { google() } }' })), 'maven').status,
-    ).toBe('fail');
-    expect(
-      find(
-        run(
-          android({
-            'capacitor.config.json': block({ useRelease: true }),
-            'android/build.gradle': 'allprojects { repositories { google() } }',
-          }),
-        ),
-        'maven',
-      ).status,
+      find(run(android({ 'capacitor.config.json': block({ useRelease: true }), ...gradleWithoutTree })), 'maven')
+        .status,
     ).toBe('skip');
   });
 
@@ -248,13 +243,16 @@ describe('the SDK versions of the config', () => {
     ['latest', 'fail'],
     ['', 'skip'],
   ])('androidVersion %j is %s: the supported range is 11.0.21 up to 12', (androidVersion, status) => {
-    expect(find(version({ androidVersion }), 'android-version').status).toBe(status);
+    expect(find(version({ useRelease: false, androidVersion }), 'android-version').status).toBe(status);
   });
 
-  it('fails a beta androidVersion when useRelease rejects every beta', () => {
-    const c = find(version({ androidVersion: '11.1.10-beta', useRelease: true }), 'android-version');
-    expect(c.status).toBe('fail');
-    expect(c.message).toMatch(/useRelease/);
+  it('fails a beta androidVersion when useRelease rejects every beta, which it does unless it is false', () => {
+    for (const config of [{ useRelease: true }, {}]) {
+      const c = find(version({ androidVersion: '11.1.10-beta', ...config }), 'android-version');
+      expect(c.status).toBe('fail');
+      expect(c.message).toMatch(/useRelease/);
+    }
+    expect(find(version({ androidVersion: '11.1.10-beta', useRelease: false }), 'android-version').status).toBe('ok');
   });
 
   it.each([
@@ -296,10 +294,107 @@ describe('iOS', () => {
       ...over,
     });
 
+  describe('the CocoaPods sources', () => {
+    const PODSPECS = "source 'https://github.com/go-acoustic/PodSpecs.git'";
+
+    it('is fine when the Podfile names the Acoustic spec repo', () => {
+      const checks = run(ios({ 'ios/App/Podfile': `${PODSPECS}\nsource 'https://cdn.cocoapods.org/'\n` }));
+      expect(find(checks, 'ios-pod-sources').status).toBe('ok');
+    });
+
+    it('fails, naming the command, when the Podfile does not name it or only in a comment, with useRelease false: the beta pod is only there', () => {
+      for (const podfile of ["platform :ios, '15.1'\n", `# ${PODSPECS}\n`]) {
+        const check = find(run(ios({ 'ios/App/Podfile': podfile }, { useRelease: false })), 'ios-pod-sources');
+        expect(check.status).toBe('fail');
+        expect(check.message).toMatch(/AcousticConnectDebug/);
+        expect(check.message).toMatch(/setup-ios-pods/);
+      }
+    });
+
+    it('fails by default too, as the release pod the plugin takes (2.3.4 and later) is only there', () => {
+      const check = find(run(ios({ 'ios/App/Podfile': "platform :ios, '15.1'\n" })), 'ios-pod-sources');
+      expect(check.status).toBe('fail');
+      expect(check.message).toMatch(/AcousticConnect pod/);
+      expect(check.message).toMatch(/setup-ios-pods/);
+    });
+
+    it('only warns with an iosVersion on the release pod, as the version the app pins may be on trunk', () => {
+      const check = find(
+        run(ios({ 'ios/App/Podfile': "platform :ios, '15.1'\n" }, { iosVersion: '2.2.15' })),
+        'ios-pod-sources',
+      );
+      expect(check.status).toBe('warn');
+      expect(check.message).toMatch(/setup-ios-pods/);
+    });
+
+    it('skips an app that uses Swift Package Manager', () => {
+      expect(find(run(ios()), 'ios-pod-sources').status).toBe('skip');
+    });
+  });
+
   it('skips everything about iOS when the app has no iOS project', () => {
     const checks = run(app({ 'capacitor.config.json': block() }));
-    for (const id of ['ios-entitlements', 'ios-background-mode', 'ios-resources'])
+    for (const id of ['ios-entitlements', 'ios-background-mode', 'ios-resources', 'ios-connect-package'])
       expect(find(checks, id).status).toBe('skip');
+  });
+
+  describe('the Connect package of the extensions', () => {
+    const PACKAGE = (name: string) =>
+      PBX('App/App.entitlements') +
+      ` ConnectResources.bundle repositoryURL = "https://github.com/go-acoustic/${name}.git";\n`;
+    const EXTENSION = (pod: string) => `\ntarget 'ConnectNSE' do\n  pod '${pod}', '>= 2.1.51'\nend\n`;
+
+    const spm = (name: string, cfg: Record<string, unknown> = {}) =>
+      find(run(ios({ 'ios/App/App.xcodeproj/project.pbxproj': PACKAGE(name) }, cfg)), 'ios-connect-package');
+
+    it("fails, naming the command, when the project links the other Connect package than the plugin's Package.swift, whatever useRelease says", () => {
+      const release = spm('Connect-SP');
+      expect(release.status).toBe('fail');
+      expect(release.message).toMatch(/links Connect-SP, but the plugin links ConnectDebug-SP/);
+      expect(release.message).toMatch(/npx acoustic-connect setup-ios-push/);
+      expect(spm('Connect-SP', { useRelease: true }).status).toBe('fail');
+    });
+
+    it('knows a package by the last part of its URL, so a mirror counts', () => {
+      const mirror = (url: string) =>
+        find(
+          run(
+            ios({
+              'ios/App/App.xcodeproj/project.pbxproj': PBX('App/App.entitlements') + ` repositoryURL = "${url}";\n`,
+            }),
+          ),
+          'ios-connect-package',
+        ).status;
+      expect(mirror('https://git.example.com/mirror/Connect-SP')).toBe('fail');
+      expect(mirror('https://git.example.com/mirror/ConnectDebug-SP.git')).toBe('ok');
+      expect(mirror('https://git.example.com/mirror/Connect-SP-tools.git')).toBe('skip');
+    });
+
+    it('is fine with the package of the plugin, and has nothing to look at in a project without a Connect package', () => {
+      expect(spm('ConnectDebug-SP').status).toBe('ok');
+      expect(spm('ConnectDebug-SP', { useRelease: true }).status).toBe('ok');
+      expect(find(run(ios()), 'ios-connect-package').status).toBe('skip');
+    });
+
+    it('fails when an extension block of the Podfile has the other Connect pod than the plugin', () => {
+      const podfile = (pod: string) => ({ 'ios/App/Podfile': `target 'App' do\nend\n${EXTENSION(pod)}` });
+      const beta = find(run(ios(podfile('AcousticConnect'), { useRelease: false })), 'ios-connect-package');
+      expect(beta.status).toBe('fail');
+      expect(beta.message).toMatch(/AcousticConnectDebug/);
+      expect(beta.message).toMatch(/npx acoustic-connect setup-ios-push/);
+      expect(find(run(ios(podfile('AcousticConnectDebug'), { useRelease: false })), 'ios-connect-package').status).toBe(
+        'ok',
+      );
+      expect(find(run(ios(podfile('AcousticConnect'))), 'ios-connect-package').status).toBe('ok');
+      expect(find(run(ios(podfile('AcousticConnectDebug'))), 'ios-connect-package').status).toBe('fail');
+      expect(find(run(ios(podfile('AcousticConnect'), { useRelease: true })), 'ios-connect-package').status).toBe('ok');
+      expect(find(run(ios(podfile('AcousticConnectDebug'), { useRelease: true })), 'ios-connect-package').status).toBe(
+        'fail',
+      );
+      expect(find(run(ios({ 'ios/App/Podfile': "target 'App' do\nend\n" })), 'ios-connect-package').status).toBe(
+        'skip',
+      );
+    });
   });
 
   it('wants, for push, the aps-environment entitlement the project points to', () => {

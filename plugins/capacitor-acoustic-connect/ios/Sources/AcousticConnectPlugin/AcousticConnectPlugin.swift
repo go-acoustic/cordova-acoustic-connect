@@ -23,6 +23,7 @@ public class AcousticConnectPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getSdkVersion", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isSdkEnabled", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "flushQueues", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "logWebEvent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setCurrentScreenName", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logCustomEvent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logSignal", returnType: CAPPluginReturnPromise),
@@ -58,7 +59,12 @@ public class AcousticConnectPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         #endif
         // The SDK is main-actor isolated and Capacitor loads plugins on the main thread.
-        let started = MainActor.assumeIsolated { AcousticConnect(sdk: ConnectSdkImpl(viewController: { [weak self] in self?.bridge?.viewController }), config: config) }
+        // Before iOS delivers the notification that launched the app, which is right after this: with the SDK not enabled yet that
+        // tap would go to Capacitor's router and be lost. Held here, it is replayed into the SDK once `enable` has run.
+        let launchHold = MainActor.assumeIsolated { PushLaunchHolder.installIfWanted(config: config) }
+        let started = MainActor.assumeIsolated {
+            AcousticConnect(sdk: ConnectSdkImpl(viewController: { [weak self] in self?.bridge?.viewController }), config: config, launchHold: launchHold)
+        }
         connect = started
         // Started right here, not in a Task: the SDK has to be up before the first screen appears.
         let reply = LogReply()
@@ -76,7 +82,9 @@ public class AcousticConnectPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor [weak self] in
             guard let connect = self?.connect else {
                 return reply.reject(code: "ACOUSTIC_INTERNAL_ERROR",
-                                    message: "The Acoustic Connect iOS SDK is not linked: add the AcousticConnect pod to the app")
+                                    message: "The Acoustic Connect iOS SDK is not linked: with CocoaPods run pod install, which adds the "
+                                        + "AcousticConnect pod (AcousticConnectDebug with useRelease: false); with Swift Package Manager resolve the "
+                                        + "plugin's Swift package, which brings ConnectDebug-SP (Connect-SP in the public package)")
             }
             await body(connect, options, reply)
         }
@@ -104,6 +112,12 @@ public class AcousticConnectPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func flushQueues(_ call: CAPPluginCall) {
         withBridge(call) { connect, options, reply in connect.flushQueues(reply: reply) }
+    }
+
+    @objc func logWebEvent(_ call: CAPPluginCall) {
+        withBridge(call) { [weak self] connect, options, reply in
+            connect.logWebEvent(webView: self?.bridge?.webView, options, reply: reply)
+        }
     }
 
     @objc func setCurrentScreenName(_ call: CAPPluginCall) {

@@ -1,5 +1,7 @@
 /// <reference types="@capacitor/cli" />
 
+import type { WebEvent } from './web-gestures';
+
 /** Log level of the plugin bridge. */
 export type LogLevel = 'silent' | 'error' | 'warn' | 'info' | 'verbose';
 
@@ -83,6 +85,12 @@ export interface AcousticConnectPlugin {
   /** `token` is the APNs device token as hex digits. */
   pushDidRegisterWithToken(options: { token: string }): Promise<{ value: boolean }>;
   pushDidFailToRegister(options: { error: string | null }): Promise<{ value: boolean }>;
+  /**
+   * Logs a tap or gesture the plugin's page script saw on a page element; the script calls it, not the app.
+   * Resolves whether the SDK queued it: never while it is not enabled, and never with an SDK that cannot (on
+   * Android older than 11.1.39-beta, on iOS older than 2.2.35).
+   */
+  logWebEvent(options: WebEvent): Promise<{ queued: boolean }>;
 }
 
 /** The SDK's screen-capture rules: the sections the native SDKs read, as JSON. */
@@ -106,8 +114,13 @@ export interface AcousticConnectConfig {
   /** Set `false` to start the SDK from JavaScript only, even when the two keys above are set. Defaults to `true`. */
   autoEnable?: boolean;
   /**
-   * `true` in production builds: turns the native SDK's own logging off and, on Android, builds against Maven
-   * Central only and rejects `-beta` SDK versions (set a release `connectSdkVersion` first). Defaults to `false`.
+   * `true` (the default) builds on the GA SDKs and turns the native SDK's own logging off: on Android it builds against
+   * Maven Central only and rejects `-beta` SDK versions; on iOS with CocoaPods it takes the release pod `AcousticConnect`.
+   * `false` opts into the betas: on Android the Maven tree of the betas is added, on iOS with CocoaPods the beta pod
+   * `AcousticConnectDebug` is taken and the native SDK logs verbosely (after a change run `npx cap sync ios`,
+   * `npx acoustic-connect setup-ios-push` again when the app has the rich-push extensions, then `pod install`). With Swift
+   * Package Manager the npm package decides instead: the beta package links `ConnectDebug-SP`, the public one `Connect-SP`.
+   * Defaults to `true`.
    */
   useRelease?: boolean;
   /**
@@ -117,9 +130,9 @@ export interface AcousticConnectConfig {
    */
   androidVersion?: string;
   /**
-   * Pins another Connect iOS SDK than the plugin's, as `x.y.z` (the Cordova plugin's `iOSVersion`), not below the plugin's own pin. Empty or left
-   * out keeps the pin. Read when `pod install` runs, so it applies to an app that uses CocoaPods; with Swift Package Manager the plugin's
-   * `Package.swift` fixes the version and this has no effect.
+   * Pins another Connect iOS SDK than the plugin's, as `x.y.z` (the Cordova plugin's `iOSVersion`), not below 2.1.51; below 2.2.35 taps and
+   * gestures on page elements are not logged. Empty or left out keeps the plugin's default (the newest 2.x). Read when `pod install` runs, so it
+   * applies to an app that uses CocoaPods; with Swift Package Manager the npm package's `Package.swift` fixes the version and this has no effect.
    */
   iosVersion?: string;
   /** The SDK's remote kill switch. Off unless set: the SDKs ship with it on. */
@@ -176,13 +189,33 @@ export interface AcousticConnectApi {
   getSdkVersion(): Promise<string>;
   isSdkEnabled(): Promise<boolean>;
   flushQueues(): Promise<void>;
+  /**
+   * Names the screen that later events are attributed to. It only names the screen and logs no screen view, on Android and iOS
+   * (on Android, versions up to 1.1.11 also logged a LOAD). A hybrid app logs each screen of its page (a tab, a route, a view inside
+   * one) itself: on a move, `logScreenViewContextLoad` for the next screen, then `logScreenViewContextUnload` for the one left.
+   *
+   * @param name Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.
+   */
   setCurrentScreenName(name: string): Promise<void>;
   logCustomEvent(eventName: string, values?: Record<string, FlatValue>, level?: number): Promise<void>;
   logClickEvent(controlId: string, data?: Record<string, FlatValue>): Promise<void>;
   logTextChangeEvent(controlId: string, options?: TextChangeOptions): Promise<void>;
   logSignal(values: SignalValues, level?: number): Promise<void>;
   logExceptionEvent(message: string, stackInfo?: string, unhandled?: boolean): Promise<void>;
+  /**
+   * Logs that a screen of the page was entered. On a move, log it before the UNLOAD of the screen left.
+   *
+   * @param logicalPageName Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.
+   * @param referrer The screen left for this one; empty or `null` means none.
+   */
   logScreenViewContextLoad(logicalPageName: string, referrer?: string | null): Promise<void>;
+  /**
+   * Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen: the Android SDK refuses an UNLOAD
+   * of the current screen.
+   *
+   * @param logicalPageName Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.
+   * @param referrer The referrer the screen was entered with (its LOAD's); empty or `null` means none.
+   */
   logScreenViewContextUnload(logicalPageName: string, referrer?: string | null): Promise<void>;
   /**
    * Asks the native SDK to capture the layout of the screen on display, under `name`.

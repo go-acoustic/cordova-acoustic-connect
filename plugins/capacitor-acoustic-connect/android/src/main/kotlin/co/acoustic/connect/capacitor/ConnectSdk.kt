@@ -12,11 +12,13 @@ package co.acoustic.connect.capacitor
 
 import android.app.Activity
 import android.os.Build
+import android.view.View
 import androidx.activity.ComponentActivity
 import com.acoustic.connect.android.connectmod.Connect
 import com.acoustic.connect.android.connectmod.model.ConnectScreenviewType
 import com.acoustic.connect.android.connectmod.push.PushPermissionState
 import com.acoustic.connect.android.connectmod.push.core.MobileServiceType
+import org.json.JSONObject
 
 enum class ScreenViewType { LOAD, UNLOAD }
 
@@ -65,6 +67,9 @@ interface ConnectSdk {
     fun flushImmediately()
     fun logScreenview(name: String, type: ScreenViewType, referrer: String?): Boolean
 
+    /** Names the screen later events are attributed to; logs no screen view. */
+    fun setCurrentLogicalPageName(name: String)
+
     /** Captures the layout of the screen on display; `delayMs` null captures now. */
     fun logScreenLayout(name: String, delayMs: Int?): Boolean
 
@@ -76,6 +81,12 @@ interface ConnectSdk {
     fun logException(message: String, stackInfo: String, unhandled: Boolean): Boolean
     fun updateConfig(key: String, value: String, module: String): Boolean
     fun getConfigItemString(key: String, module: String): String?
+
+    /**
+     * Logs a tap or gesture the page script (src/web-gestures.ts) saw on a page element in [webView], as the
+     * script sent it; false when the SDK did not queue it, as an SDK older than 11.1.39-beta never does.
+     */
+    fun logWebEvent(webView: View, event: JSONObject): Boolean
 }
 
 /**
@@ -91,6 +102,7 @@ internal class ConnectSdkImpl(
     private fun activity(): Activity = activityProvider() ?: throw IllegalStateException("no host activity")
 
     override fun isEnabled() = Connect.isEnabled()
+    override fun logWebEvent(webView: View, event: JSONObject) = WebEventLogger.log(webView, event)
     override fun libraryVersion(): String = Connect.getLibraryVersion()
     override fun init() {
         // Before the SDK builds its HTTP client: see CookieHandlerCompat.
@@ -198,6 +210,8 @@ internal class ConnectSdkImpl(
             if (type == ScreenViewType.LOAD) ConnectScreenviewType.LOAD else ConnectScreenviewType.UNLOAD,
             referrer,
         )
+
+    override fun setCurrentLogicalPageName(name: String) = Connect.setCurrentLogicalPageName(name)
 
     override fun logScreenLayout(name: String, delayMs: Int?): Boolean {
         val host = activity()

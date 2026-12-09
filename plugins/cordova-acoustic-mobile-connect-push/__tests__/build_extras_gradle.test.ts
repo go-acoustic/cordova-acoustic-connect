@@ -42,14 +42,25 @@ describe('build-extras.gradle: where the Connect Android SDK comes from', () => 
         expect(GRADLE).not.toContain('androidMavenUrl');
     });
 
+    it('takes the release (Maven Central) unless useRelease is false: absent, null or true all mean release', () => {
+        expect(GRADLE).toContain('def useRelease = true');
+        expect(GRADLE).toContain('useRelease    = cfg?.Connect?.useRelease != false');
+    });
+
     it('reads useRelease before it is used to pick the repositories', () => {
         expect(GRADLE.indexOf('useRelease    = cfg?.Connect?.useRelease')).toBeGreaterThan(-1);
         expect(GRADLE.indexOf('useRelease    = cfg?.Connect?.useRelease')).toBeLessThan(GRADLE.indexOf('Android_Maven'));
     });
 
-    it('pins Connect Android 11.1.17 by default, a release build, so useRelease works without a pin', () => {
-        expect(GRADLE).toMatch(/def defaultSdkVersion = [^\n]*"11\.1\.17"/);
+    it('takes the newest 11.x by default: from the 11.2.7 release, or from 11.2.10-beta with useRelease false', () => {
+        expect(GRADLE).toMatch(/def defaultSdkVersion = [^\n]*\(useRelease \? "\[11\.2\.7, 12\.0\.0\)" : "\[11\.2\.10-beta, 12\.0\.0\)"\)/);
         expect(GRADLE).not.toContain('11.0.21-beta');
+    });
+
+    it('keeps the web capture functions WebEventLogger.kt finds by reflection in an app that minifies', () => {
+        expect(GRADLE).toMatch(/-keepclassmembers class com\.acoustic\.connect\.android\.connectmod\.Connect \{[^}]*logWebClick\(\.\.\.\);[^}]*logWebGesture\(\.\.\.\);/);
+        expect(GRADLE).toContain('-keep class com.acoustic.connect.android.connectmod.model.ConnectWebTarget { public <init>(...); }');
+        expect(GRADLE).toContain('android.buildTypes.configureEach { proguardFile connectWebCaptureRules }');
     });
 });
 

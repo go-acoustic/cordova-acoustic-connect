@@ -25,7 +25,7 @@ data class NativeConfig(
     val postMessageUrl: String? = null,
     /** Start the SDK when the plugin loads, before the first screen, when both keys above are set. */
     val autoEnable: Boolean = true,
-    val useRelease: Boolean = false,
+    val useRelease: Boolean = true,
     val killSwitchEnabled: Boolean = false,
     val killSwitchUrl: String? = null,
     val locationLoggingEnabled: Boolean? = null,
@@ -62,7 +62,7 @@ data class NativeConfig(
                 appKey = string("appKey"),
                 postMessageUrl = string("postMessageUrl"),
                 autoEnable = bool("autoEnable") ?: true,
-                useRelease = bool("useRelease") ?: false,
+                useRelease = bool("useRelease") ?: true,
                 killSwitchEnabled = bool("killSwitchEnabled") ?: false,
                 killSwitchUrl = string("killSwitchUrl"),
                 locationLoggingEnabled = bool("locationLoggingEnabled"),

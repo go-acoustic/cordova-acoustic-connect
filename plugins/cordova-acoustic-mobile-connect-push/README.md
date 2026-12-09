@@ -29,7 +29,7 @@ Create `ConnectConfig.json` at your Cordova project root (gitignored — never c
   "Connect": {
     "AppKey": "<your-app-key>",
     "PostMessageUrl": "<your-collector-url>",
-    "useRelease": false,
+    "useRelease": true,
     "iOSAppGroupIdentifier": "group.<your-bundle-id>",
     "iOSDevelopmentTeam": "<your-apple-team-id>",
     "AndroidVersion": "<optional-connect-android-sdk-version-override>",
@@ -49,8 +49,9 @@ Create `ConnectConfig.json` at your Cordova project root (gitignored — never c
 | `PostMessageUrl` | Required. Connect collector endpoint. |
 | `iOSAppGroupIdentifier` | Shared App Group ID between the app and its iOS NSE/NCE extensions. |
 | `iOSDevelopmentTeam` | Apple Team ID. Sets the Xcode signing team automatically, skipping the manual Signing & Capabilities step below. |
-| `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`) instead of the plugin's default (currently `11.1.17`). Invalid values are ignored with a build warning. |
-| `iOSVersion` | Pins a specific Connect iOS SDK pod version (`x.y.z`) instead of the plugin's default (`>= 2.1.51`, floating: CocoaPods resolves the newest release, for both the release and the debug pod). Values below `2.1.51` — the first build with the iOS screen-capture and WebView fixes — and non-version strings are ignored with a build warning. |
+| `useRelease` | Optional boolean, `true` by default: the app gets the GA Connect SDKs, the `AcousticConnect` pod on iOS and the release on Maven Central on Android, and native SDK logging is off. `false` opts into the betas: the `AcousticConnectDebug` pod on iOS, the Maven tree of the betas on Android, and verbose native SDK logging. See "SDK variant" below. |
+| `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`, or `x.y.z-beta` with `useRelease: false`) instead of the plugin's default, the newest 11.x: `[11.2.7, 12.0.0)`, releases only, or `[11.2.10-beta, 12.0.0)` with `useRelease: false`, betas included. Invalid values are ignored with a build warning. A `-beta` version with `useRelease` `true` or left out stops the build. |
+| `iOSVersion` | Pins a specific Connect iOS SDK pod version (`x.y.z`) instead of the plugin's default (floating, CocoaPods resolves the newest version: `>= 2.3.4` for the release pod, the default; `>= 2.2.35` for the beta pod with `useRelease: false`). Taps and gestures on page elements are logged only with `2.2.35` or later. Values below `2.1.51` — the first build with the iOS screen-capture and WebView fixes — and non-version strings are ignored with a build warning. |
 | `PushEnabled` | Optional boolean, `true` by default (push has always been on in this plugin). `false` builds the app without push: on Android the analytics-only `connect` artifact and no Firebase, on iOS the SDK is enabled without push and the build has no `ConnectNSE`/`ConnectNCE` extensions, no App Group or `aps-environment` entitlement and no `remote-notification` background mode; the `push.*` calls reject with `ACOUSTIC_PUSH_DISABLED`. See "Turning push off" below. |
 | `iOSPushMode` | `'automatic'` (default) or `'manual'`. iOS only — Android is always `'automatic'` at the bridge boundary. |
 | `AndroidNotificationIconResName` | Drawable resource name for the push notification icon on Android. Fallback chain: your name → the plugin's bundled `ic_notification` (correct default — launcher icons crash at delivery) → `ic_launcher` (legacy) → the SDK's own default. |
@@ -71,8 +72,10 @@ Verified on-device: with `KillSwitchEnabled: true` and a real `KillSwitchUrl`, t
 
 The plugin's `before_prepare` hook reads this file on every `cordova prepare` / `cordova build`. `Connect.useRelease` is the single source of truth for which native SDK variant is used, and for whether native SDK logging is verbose:
 
-- `true` → `AcousticConnect` (release) pod on iOS, the release Connect artifact on Android. On Android, `ConnectPlugin.kt` also calls `Connect.updateConfig("DisplayLogging", "false", EOCore.getInstance())` right after `Connect.init()` — native (Tealeaf/EOCore/Connect) logcat output is suppressed regardless of the app's Gradle build type.
-- `false` (default) → `AcousticConnectDebug` pod on iOS, verbose native logcat output on Android (the SDK's own default, left untouched). Android always uses the same `connect-push-fcm` Maven artifact regardless of `useRelease` — there is no separate debug Maven artifact. The flag does decide where Android resolves Connect from: with `false` the GitHub-hosted Maven tree (`go-acoustic/Android_Maven`, where Connect betas are published; they do not reach Maven Central) is declared after Google and Maven Central, limited to the `io.github.go-acoustic` group; with `true` only Maven Central is used and every beta is rejected.
+- `true` (default) → `AcousticConnect` (release) pod on iOS, the release Connect artifact on Android. On Android, `ConnectPlugin.kt` also calls `Connect.updateConfig("DisplayLogging", "false", EOCore.getInstance())` right after `Connect.init()` — native (Tealeaf/EOCore/Connect) logcat output is suppressed regardless of the app's Gradle build type.
+- `false` → the beta SDKs: `AcousticConnectDebug` pod on iOS, verbose native logging on both platforms (on Android the SDK's own default, left untouched). Android always uses the same `connect-push-fcm` Maven artifact regardless of `useRelease` — there is no separate debug Maven artifact. The flag does decide where Android resolves Connect from: with `false` the GitHub-hosted Maven tree (`go-acoustic/Android_Maven`, where Connect betas are published; they do not reach Maven Central) is declared after Google and Maven Central, limited to the `io.github.go-acoustic` group; with `true` only Maven Central is used and every beta is rejected. It also picks the plugin's default Android version: the newest 11.x from `11.2.10-beta` on with `false`, betas included, and the newest 11.x release from `11.2.7` on with `true`. By default Gradle looks for a newer one at most once a day; pin `AndroidVersion` to keep one version.
+
+An app that sets nothing builds on the GA SDKs. To build on the betas, set `"useRelease": false`; the Demo app's `ConnectConfig.example.json` does, so its builds follow the betas.
 
 The flag reaches Android via `www/AcousticConnectNativeConfig.json` (generated alongside the iOS native config, bundled into `assets/www/` by Cordova) — deliberately not via an app-level `EOCoreBasicConfig.properties` asset override, since Android's asset merge replaces the *entire* file on a name collision and the SDK's bundled default carries several other required keys (e.g. `PostMessageTimeInterval`) that a partial override would silently drop, crashing at `enable()` time.
 
@@ -152,7 +155,7 @@ All analytics methods return `Promise<void>` and reject with `{ code, message }`
 |---|---|
 | `logCustomEvent(eventName, values?, level?)` | `values` is a **flat** object of string / number / boolean (the Android SDK carries strings only). `level` is a non-negative integer, default `3`. |
 | `logSignal(values, level?)` | `values` is arbitrary JSON, nested objects and arrays included. Functions, `undefined`, `NaN`/`Infinity`, dates and circular references are rejected. |
-| `setCurrentScreenName(name)` | Sets the screen name later events are attributed to. It does not emit a screen view by itself. |
+| `setCurrentScreenName(name)` | Sets the screen name later events are attributed to. It logs no screen view, on Android or iOS: log screens with the two calls below. On Android, versions up to 1.1.11 logged a LOAD screen view for it; an app that relied on it logs that LOAD with `logScreenViewContextLoad`. |
 | `logScreenViewContextLoad(name, referrer?)` | Logs that a screen was entered. `referrer` is the previous screen; empty or `null` means none. |
 | `logScreenViewContextUnload(name, referrer?)` | Logs that a screen was left. On Android the SDK drops a screen view whose screen name still has an unsent message in its queue, so unloading the screen you have just loaded rejects with `ACOUSTIC_INTERNAL_ERROR` (`returned false`). Unload the *previous* screen instead. |
 | `logClickEvent(controlId, data?)` | Sent as a `click` **custom event** carrying `controlId` plus optional flat `data`. |
@@ -163,8 +166,9 @@ All analytics methods return `Promise<void>` and reject with `{ code, message }`
 | `getSdkVersion()` | Resolves the native Connect SDK's own version. |
 
 ```js
-await AcousticConnect.setCurrentScreenName('checkout');
+// From the cart (entered from home) to checkout: load the next screen, then unload the one left.
 await AcousticConnect.logScreenViewContextLoad('checkout', 'cart');
+await AcousticConnect.logScreenViewContextUnload('cart', 'home');
 await AcousticConnect.logCustomEvent('coupon_applied', { code: 'SPRING', amount: 10 });
 await AcousticConnect.logClickEvent('btnPay', { method: 'card' });
 await AcousticConnect.logTextChangeEvent('txtEmail', { text: email });   // masked
@@ -172,9 +176,10 @@ await AcousticConnect.logTextChangeEvent('txtEmail', { text: email });   // mask
 
 Things to know:
 
+- **Log the page's screens yourself.** The whole app is one native screen, the WebView, so the SDK sees none of the page's navigation. Log each screen of the page (a tab, a route, a view inside one) as it is entered and left: when the user moves on, `logScreenViewContextLoad` for the next screen, with the screen left as referrer, then `logScreenViewContextUnload` for the screen left, with the referrer it was entered with (the Android SDK refuses an UNLOAD of the current screen, see above). On Android this needs the Connect Android SDK 11.1.12-beta or later, which the defaults are (11.2.7 or later, and 11.2.10-beta or later under `useRelease: false`): before it an UNLOAD renamed the current screen to the one left, and a LOAD of the screen just left was dropped as a repeat. `setCurrentScreenName` does not do this.
 - **Clicks and typing inside the page are not captured automatically.** The native SDK cannot see DOM events inside the WebView, so call `logClickEvent` / `logTextChangeEvent` yourself (or from your own listeners). The native control-event APIs are not used: on a device iOS rejects them for every view, and Android reports the whole WebView as the target.
 - **`logCustomEvent` and `logSignal` payloads are shaped differently on the wire per platform.** iOS nests them under `data.value` (custom event) and `signal.data.value` (signal); Android does not. Android also delivers every custom-event value as a string, iOS keeps the JSON types. Keep that in mind when you query the data.
-- **`logSignal` on Android:** Connect Android SDK versions before `11.0.24-beta` drop a number at the *top level* of the payload (strings and booleans arrive; numbers nested inside an object or array are not affected). Observed on `11.0.21-beta`; the plugin's default, `11.1.10-beta`, sends it (checked on an emulator). It matters only if you pin an older `AndroidVersion`: then nest numeric values.
+- **`logSignal` on Android:** Connect Android SDK versions before `11.0.24-beta` drop a number at the *top level* of the payload (strings and booleans arrive; numbers nested inside an object or array are not affected). Observed on `11.0.21-beta`; `11.1.10-beta` sends it (checked on an emulator), and so do the plugin's defaults. It matters only if you pin an older `AndroidVersion`: then nest numeric values.
 
 ### Runtime configuration items
 
@@ -207,7 +212,7 @@ Native masking rules (`Masking` inside `AutoLayout`) apply to **native controls 
 | iOS | Right after `enable()`, sets `AutoLayout.GlobalScreenSettings.CaptureLayoutOn` to `0`. Verified on a simulator: layout and screenshot stop, screen views continue. |
 | Android | Before `enable()`, sets `LogViewLayoutOnScreenTransition` to `false`. **Not verified on a device:** that the layout the SDK captures stops; the capture-off phases of the e2e run on iOS only. |
 
-**Layout on Android.** The Android SDK sends a layout (type 10) for a WebView screen from `11.1.10-beta`, the plugin's default: before that it waited for an id from the Tealeaf web library inside the page and then dropped the layout. The plugin also keeps the SDK's capture settings (`PrintScreen`, `LogViewLayoutOnScreenTransition`, `ScreenshotFormat` and others) in the `ConnectBasicConfig.properties` it generates, because that file replaces the SDK's own; without them the SDK refused every layout capture. The page has no Tealeaf web library, so the layout lists the WebView as one control with `dcid: "dcid-none"` and no page content.
+**Layout on Android.** The Android SDK sends a layout (type 10) for a WebView screen from `11.1.10-beta`, older than the plugin's defaults: before that it waited for an id from the Tealeaf web library inside the page and then dropped the layout. The plugin also keeps the SDK's capture settings (`PrintScreen`, `LogViewLayoutOnScreenTransition`, `ScreenshotFormat` and others) in the `ConnectBasicConfig.properties` it generates, because that file replaces the SDK's own; without them the SDK refused every layout capture. The page has no Tealeaf web library, so the layout lists the WebView as one control with `dcid: "dcid-none"` and no page content.
 
 `layoutConfig`, `layoutConfigIos` and `layoutConfigAndroid` carry the SDK's own screen rules:
 

@@ -12,7 +12,6 @@ Cordova plugin for integrating [Acoustic Connect](https://acoustic.com/connect/)
 .
 ├── applications/Demo/                            Sample Cordova app (+ e2e/: wire-level verification, see its README)
 ├── plugins/cordova-acoustic-mobile-connect-push/ Plugin source (iOS + Android)
-├── scripts/                                      Repo-level tooling (e.g. Jenkinsfile validation)
 └── .github/workflows/                            GitHub Actions (npm publish, AI review)
 ```
 
@@ -36,7 +35,7 @@ Create `applications/Demo/ConnectConfig.json` (gitignored — never commit real 
   "Connect": {
     "AppKey": "<your-app-key>",
     "PostMessageUrl": "<your-collector-url>",
-    "useRelease": false,
+    "useRelease": true,
     "iOSAppGroupIdentifier": "group.<your-bundle-id>",
     "iOSDevelopmentTeam": "<your-apple-team-id>",
     "AndroidVersion": "<optional-connect-android-sdk-version-override>",
@@ -53,10 +52,10 @@ Only `AppKey` and `PostMessageUrl` are required; everything else has a default.
 |---|---|
 | `AppKey` | Required. Connect application key. |
 | `PostMessageUrl` | Required. Connect collector endpoint. |
-| `useRelease` | `true` → release SDK/pod. `false` (default) → debug. |
+| `useRelease` | `true` (default) → the GA SDKs: release pod on iOS, Maven Central on Android, native SDK logging off. `false` → the betas: debug pod on iOS, the beta Maven tree on Android, verbose native SDK logging. |
 | `iOSAppGroupIdentifier` | Shared App Group ID between the app and its iOS NSE/NCE extensions. |
 | `iOSDevelopmentTeam` | Apple Team ID. Sets the Xcode signing team automatically, skipping the manual step below. |
-| `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`) instead of the plugin's default. Invalid values are ignored with a build warning. |
+| `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`) instead of the plugin's default, the newest 11.x. Invalid values are ignored with a build warning. |
 | `iOSPushMode` | `'automatic'` (default) or `'manual'`. iOS only — Android is always `'automatic'` at the bridge boundary. |
 | `AndroidNotificationIconResName` | Drawable resource name for the push notification icon on Android. Fallback chain: your name → the plugin's bundled `ic_notification` (correct default — launcher icons crash at delivery) → `ic_launcher` (legacy) → the SDK's own default. |
 | `KillSwitchUrl` | Remote kill-switch URL for the Android SDK. Currently has no effect — the bridge always generates the native config with the kill switch disabled. |
@@ -95,9 +94,9 @@ npx cordova platform add ios && \
 npx cordova build ios
 ```
 
-### SDK variant (debug vs release)
+### SDK variant (release vs beta)
 
-A single flag, `Connect.useRelease` in `ConnectConfig.json`, controls both platforms — there is no build-time flag or CLI variable.
+A single flag, `Connect.useRelease` in `ConnectConfig.json`, controls both platforms — there is no build-time flag or CLI variable. It is `true` when left out: an app that sets nothing builds on the GA SDKs (iOS `AcousticConnect` 2.3.4 or later, Android 11.2.7 or a later 11.x release). Set `"useRelease": false` to build on the betas (iOS `AcousticConnectDebug`, Android `11.2.10-beta` or a later 11.x, or the version `AndroidVersion` pins).
 
 - Android reads it fresh on every `cordova build android` — no extra step.
 - iOS bakes the CocoaPods pod name (`AcousticConnect` vs `AcousticConnectDebug`) into `plugin.xml` when the plugin is installed, so after changing the flag you must remove and re-add the plugin (see the clean rebuild above) for it to take effect.

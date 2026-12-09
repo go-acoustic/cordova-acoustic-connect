@@ -21,7 +21,7 @@ struct NativeConfig {
     var postMessageUrl: String?
     /// Start the SDK when the plugin loads, when both keys above are set.
     var autoEnable = true
-    var useRelease = false
+    var useRelease = true
     var killSwitchEnabled = false
     var killSwitchUrl: String?
     var locationLoggingEnabled: Bool?
@@ -77,7 +77,7 @@ struct NativeConfig {
         appKey = string("appKey")
         postMessageUrl = string("postMessageUrl")
         autoEnable = bool("autoEnable") ?? true
-        useRelease = bool("useRelease") ?? false
+        useRelease = bool("useRelease") ?? true
         killSwitchEnabled = bool("killSwitchEnabled") ?? false
         killSwitchUrl = string("killSwitchUrl")
         locationLoggingEnabled = bool("locationLoggingEnabled")
