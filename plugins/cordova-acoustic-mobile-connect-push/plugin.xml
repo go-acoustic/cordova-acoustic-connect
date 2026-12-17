@@ -9,7 +9,7 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
 -->
 <plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
         id="co.acoustic.connect.push"
-        version="1.2.5">
+        version="1.2.6">
 
     <name>Acoustic Connect Cordova Plugin</name>
     <author>Acoustic</author>
@@ -50,7 +50,7 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
     -->
     <hook type="before_prepare" src="scripts/before_prepare_connect_config.js" />
 
-    <platform name="ios">
+    <platform name="ios" package="swift">
         <config-file target="config.xml" parent="/*">
             <feature name="ConnectPlugin">
                 <param name="ios-package" value="ConnectPlugin" />
@@ -78,6 +78,8 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
           written into the Podfile here or `pod install` keeps the old pod.
         -->
         <hook type="before_prepare" src="src/ios/hooks/before_prepare_pod.js" />
+        <!-- The same choice for cordova-ios 8, which installs the plugin through Swift Package Manager: sets it in the plugin's Package.swift. -->
+        <hook type="before_prepare" src="src/ios/hooks/before_prepare_spm.js" />
         <hook type="before_prepare" src="src/ios/hooks/before_prepare.js" />
         <hook type="after_prepare" src="src/ios/hooks/after_prepare.js" />
 
@@ -115,7 +117,7 @@ Acoustic, L.P. Any unauthorized copying or distribution of content from this fil
                 <source url="https://cdn.cocoapods.org/" />
             </config>
             <pods use-frameworks="true">
-                <pod name="AcousticConnect" spec=">= 2.3.4" />
+                <pod name="AcousticConnect" spec=">= 2.3.4" nospm="true" />
             </pods>
         </podspec>
     </platform>

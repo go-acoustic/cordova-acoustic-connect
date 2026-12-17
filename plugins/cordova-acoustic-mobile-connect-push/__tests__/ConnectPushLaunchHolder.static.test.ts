@@ -180,7 +180,7 @@ describe('packaging', () => {
     const pkg = JSON.parse(read('package.json'));
 
     it('plugin.xml compiles the holder and the hook into the app target', () => {
-        const ios = /<platform name="ios">[\s\S]*?<\/platform>/.exec(pluginXml)?.[0] ?? '';
+        const ios = /<platform name="ios"[^>]*>[\s\S]*?<\/platform>/.exec(pluginXml)?.[0] ?? '';
         expect(ios).toContain('<source-file src="src/ios/ConnectPushLaunchHolder.swift" />');
         expect(ios).toContain('<source-file src="src/ios/ConnectPushLaunchHook.m" />');
     });

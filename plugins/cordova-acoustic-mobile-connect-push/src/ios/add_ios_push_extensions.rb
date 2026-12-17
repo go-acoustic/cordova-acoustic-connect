@@ -15,7 +15,13 @@
 #   ACOUSTIC_DEVELOPMENT_TEAM  Apple Team ID (10-char)          (optional)
 #   ACOUSTIC_DEPLOYMENT_TARGET iOS deployment target            (default 15.1)
 #   ACOUSTIC_SWIFT_VERSION     Swift version                    (default 5.0)
-#   ACOUSTIC_SDK_VARIANT       AcousticConnect|AcousticConnectDebug (default AcousticConnectDebug)
+#   ACOUSTIC_LINK_SDK          "pods" (default): the SDK is a CocoaPods pod, the extensions get an xcframeworks script phase and the
+#                              plugin's sources are registered in the App target. "spm": cordova-ios 8 installed the plugin as a Swift
+#                              package that compiles its own sources; the extensions link the Connect product of the SDK package
+#   ACOUSTIC_SDK_VARIANT       pods: AcousticConnect|AcousticConnectDebug (default AcousticConnectDebug)
+#                              spm: Connect-SP|ConnectDebug-SP
+#   ACOUSTIC_SDK_PACKAGE_URL   spm: the repository URL of that package (required)
+#   ACOUSTIC_SDK_VERSION       spm: the version the plugin's Package.swift requires at least, `from:` (required)
 #   ACOUSTIC_WEB_CAPTURE       "1" when the SDK can log taps and gestures on page elements: the App target is
 #                              compiled with CONNECT_WEB_CAPTURE (default "0")
 #   ACOUSTIC_PUSH_ENABLED      "0" when Connect.PushEnabled is false: no ConnectNSE/ConnectNCE targets and no
@@ -37,7 +43,12 @@ APP_TARGET_NAME    = env!('ACOUSTIC_APP_TARGET')
 APP_BUNDLE_ID      = env!('ACOUSTIC_APP_BUNDLE_ID')
 DEPLOYMENT_TARGET  = ENV.fetch('ACOUSTIC_DEPLOYMENT_TARGET', '15.1')
 SWIFT_VERSION      = ENV.fetch('ACOUSTIC_SWIFT_VERSION', '5.0')
+LINK_SDK           = ENV.fetch('ACOUSTIC_LINK_SDK', 'pods')
+raise "ACOUSTIC_LINK_SDK must be pods or spm, not #{LINK_SDK}" unless %w[pods spm].include?(LINK_SDK)
+USE_SPM            = LINK_SDK == 'spm'
 SDK_VARIANT        = ENV.fetch('ACOUSTIC_SDK_VARIANT', 'AcousticConnectDebug')
+SDK_PACKAGE_URL    = USE_SPM ? env!('ACOUSTIC_SDK_PACKAGE_URL') : ''
+SDK_VERSION        = USE_SPM ? env!('ACOUSTIC_SDK_VERSION') : ''
 WEB_CAPTURE        = ENV.fetch('ACOUSTIC_WEB_CAPTURE', '0') == '1'
 WEB_CAPTURE_CONDITION = 'CONNECT_WEB_CAPTURE'
 # Push has always been on in this plugin: only an explicit "0" turns the extensions off.
@@ -270,16 +281,19 @@ app_target.build_configurations.each do |config|
 
   # ConnectWebEvents.swift calls the SDK's web capture functions only with CONNECT_WEB_CAPTURE: an SDK
   # without them would not compile it. The app's own conditions are kept.
-  current = config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS']
-  conditions = current.is_a?(Array) ? current.dup : current.to_s.split
-  conditions.delete(WEB_CAPTURE_CONDITION)
-  if WEB_CAPTURE
-    # A setting of its own would hide the project's conditions: start from them when the target has none.
-    conditions << '$(inherited)' if current.nil?
-    conditions << WEB_CAPTURE_CONDITION
-  end
-  unless current.nil? && conditions.empty?
-    config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = conditions.join(' ')
+  # Through SPM the plugin's package compiles that file and sets the condition itself (Package.swift), not this target.
+  unless USE_SPM
+    current = config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS']
+    conditions = current.is_a?(Array) ? current.dup : current.to_s.split
+    conditions.delete(WEB_CAPTURE_CONDITION)
+    if WEB_CAPTURE
+      # A setting of its own would hide the project's conditions: start from them when the target has none.
+      conditions << '$(inherited)' if current.nil?
+      conditions << WEB_CAPTURE_CONDITION
+    end
+    unless current.nil? && conditions.empty?
+      config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = conditions.join(' ')
+    end
   end
 
   # Defensive default only, never an overwrite — cordova-ios's own
@@ -318,6 +332,83 @@ end
 
 project.build_configuration_list.build_configurations.each do |config|
   MAC_CATALYST_SETTINGS.each { |k, v| config.build_settings[k] = v }
+end
+
+# ---------------------------------------------------------------------------
+# 2b. The Connect SDK as a Swift package of the project (SPM path), for the extension targets
+# ---------------------------------------------------------------------------
+#
+# The plugin's own package links the SDK for the App target, but Xcode only offers a package to a target of the project when the project
+# itself references it, so the extensions need their own reference to the same package: the same URL, so SwiftPM resolves one package for both.
+# The other variant's package vends the module Connect too, and two packages with one module stop the build: a reference to it (left from
+# before useRelease changed) is rewritten to the selected one, or dropped when both are there, and every target that linked it links the one
+# that stays, once. A package is known by the last path component of its URL.
+def connect_package_name(reference)
+  return nil unless reference.respond_to?(:repositoryURL)
+
+  reference.repositoryURL.to_s[%r{/(Connect(?:Debug)?-SP)(?:\.git)?/?\z}, 1]
+end
+
+# xcodeproj compares objects by content, and ObjectList#delete and remove_from_project go by that: once two dependencies or build files name the
+# same package they are equal, and deleting one deletes both. Everything below removes by identity.
+def remove_identical(project, list, object)
+  index = list.index { |o| o.equal?(object) }
+  list.delete_at(index) if index
+  project.objects_by_uuid.delete(object.uuid) if object.referrers.empty?
+end
+
+sdk_package_reference = nil
+if USE_SPM
+  references = project.root_object.package_references.select { |r| connect_package_name(r) }
+  if PUSH_ENABLED
+    sdk_package_reference = references.find { |r| connect_package_name(r) == SDK_VARIANT } || references.first
+    unless sdk_package_reference
+      sdk_package_reference = project.new(Xcodeproj::Project::Object::XCRemoteSwiftPackageReference)
+      project.root_object.package_references << sdk_package_reference
+    end
+    sdk_package_reference.repositoryURL = SDK_PACKAGE_URL unless connect_package_name(sdk_package_reference) == SDK_VARIANT
+    sdk_package_reference.requirement = { 'kind' => 'upToNextMajorVersion', 'minimumVersion' => SDK_VERSION }
+    references = references.reject { |r| r.equal?(sdk_package_reference) }
+  else
+    # Push off: the extensions are gone and the plugin's package links the SDK for the App target. A reference that a target of the app
+    # still links (the app's own) stays; the ones nothing uses any more go.
+    references = references.reject do |r|
+      project.native_targets.any? { |t| t.package_product_dependencies.any? { |d| d.package.equal?(r) } }
+    end
+  end
+  references.each do |old|
+    project.objects.grep(Xcodeproj::Project::Object::XCSwiftPackageProductDependency).select { |d| d.package.equal?(old) }.each do |dependency|
+      if sdk_package_reference
+        dependency.package = sdk_package_reference
+      else
+        project.native_targets.each do |t|
+          t.frameworks_build_phase.files.select { |bf| bf.product_ref.equal?(dependency) }.each do |bf|
+            remove_identical(project, t.frameworks_build_phase.files, bf)
+          end
+          remove_identical(project, t.package_product_dependencies, dependency)
+        end
+      end
+    end
+    remove_identical(project, project.root_object.package_references, old)
+  end
+  if sdk_package_reference
+    # A target that linked Connect from both packages now has it twice: one dependency and its build file are dropped.
+    project.native_targets.each do |target|
+      seen = {}
+      target.package_product_dependencies.to_a.each do |dependency|
+        next unless dependency.package.equal?(sdk_package_reference)
+
+        unless seen.key?(dependency.product_name)
+          seen[dependency.product_name] = dependency
+          next
+        end
+        target.frameworks_build_phase.files.to_a.select { |file| file.product_ref.equal?(dependency) }.each do |file|
+          remove_identical(project, target.frameworks_build_phase.files, file)
+        end
+        remove_identical(project, target.package_product_dependencies, dependency)
+      end
+    end
+  end
 end
 
 # ---------------------------------------------------------------------------
@@ -447,6 +538,28 @@ end
     end
   end
 
+  if USE_SPM
+    # The SDK is a package here: the extension links its Connect product, and a script phase left from the CocoaPods path (a plugin that
+    # was installed that way before) would name a file list the Pods no longer have.
+    target.build_phases.select do |p|
+      p.respond_to?(:name) && p.name.to_s.match?(/\A\[CP\] Prepare .+ xcframeworks\z/)
+    end.each do |stale_phase|
+      puts "#{ext[:name]}: removing xcframeworks phase '#{stale_phase.name}' (the SDK is a Swift package)"
+      stale_phase.remove_from_project
+    end
+
+    if target.package_product_dependencies.none? { |d| d.product_name == 'Connect' && d.package.equal?(sdk_package_reference) }
+      dependency = project.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+      dependency.product_name = 'Connect'
+      dependency.package = sdk_package_reference
+      target.package_product_dependencies << dependency
+      build_file = project.new(Xcodeproj::Project::Object::PBXBuildFile)
+      build_file.product_ref = dependency
+      target.frameworks_build_phase.files << build_file
+      puts "#{ext[:name]}: linked the Connect product of #{SDK_VARIANT}."
+    end
+  end
+
   # ── xcframeworks locking script phase (before Compile Sources) ───────────
   xcfw_phase_name = "[CP] Prepare #{SDK_VARIANT} xcframeworks"
 
@@ -473,7 +586,7 @@ end
     p.respond_to?(:name) && p.name == xcfw_phase_name
   end
 
-  unless has_xcfw
+  unless has_xcfw || USE_SPM
     xcfw_phase = target.new_shell_script_build_phase(xcfw_phase_name)
     xcfw_phase.shell_script = XCFRAMEWORKS_SCRIPT_TEMPLATE.gsub('VARIANT', SDK_VARIANT)
     xcfw_phase.input_file_list_paths = [
@@ -521,7 +634,7 @@ end
   if xcfw_phase
     xcfw_phase.output_paths = []
     xcfw_phase.always_out_of_date = '1'
-  else
+  elsif !USE_SPM
     # Should be unreachable — the phase was just created or already existed
     # under this exact name a few lines above. Logged rather than silently
     # skipped so a future rename/refactor that breaks this lookup shows up in
@@ -553,10 +666,11 @@ end
 # ---------------------------------------------------------------------------
 # 4. Plugin native sources in App target Compile Sources
 #    File copy is handled by after_prepare.js; this registers it in pbxproj.
+#    Not through SPM: the plugin's Swift package compiles its own sources.
 # ---------------------------------------------------------------------------
 
 app_sources = app_target.source_build_phase
-if app_sources
+if app_sources && !USE_SPM
   PLUGIN_COMPILE_FILES.each do |pf|
     expected_path = pf[:path]
     basename = File.basename(expected_path)

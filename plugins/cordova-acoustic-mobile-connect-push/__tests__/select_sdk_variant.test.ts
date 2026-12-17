@@ -100,7 +100,7 @@ describe('variant selection', () => {
 
     it('checks the release pod in plugin.xml as the default, at the floor that has the web capture functions', () => {
         const xml = fs.readFileSync(path.join(__dirname, '..', 'plugin.xml'), 'utf8');
-        expect(xml).toContain(RELEASE_POD);
+        expect(xml).toContain(`<pod name="${RELEASE_NAME}" spec="${RELEASE_SPEC}" nospm="true" />`);
         expect(xml).not.toContain(`<pod name="${DEBUG_NAME}"`);
         expect(RELEASE_SPEC).toBe('>= 2.3.4');
     });

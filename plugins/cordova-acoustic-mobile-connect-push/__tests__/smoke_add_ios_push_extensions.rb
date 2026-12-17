@@ -354,5 +354,120 @@ Dir.mktmpdir('acoustic-smoke-web-capture-') do |tmp|
   assert conditions.call('Debug') == 'DEBUG APP_FLAG', 'CONNECT_WEB_CAPTURE is taken out, the app conditions stay'
   assert conditions.call('Release') == '$(inherited)', 'CONNECT_WEB_CAPTURE is taken out'
 
+  # ── Swift Package Manager path (cordova-ios 8) ──────────────────────────────
+  # The plugin is a Swift package that compiles its own sources and links the SDK for the App target; the extensions link the Connect
+  # product of the same package, which the project references, and get no xcframeworks phase.
+  DEBUG_URL   = 'https://github.com/go-acoustic/ConnectDebug-SP.git'
+  RELEASE_URL = 'https://github.com/go-acoustic/Connect-SP.git'
+  spm_proj_path = File.join(tmp, 'spm', 'App.xcodeproj')
+  FileUtils.mkdir_p(File.dirname(spm_proj_path))
+  spm_proj = Xcodeproj::Project.new(spm_proj_path)
+  spm_proj.new_target(:application, 'App', :ios, '15.1').build_configurations.each do |c|
+    c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = BUNDLE_ID
+  end
+  spm_proj.save
+  spm_env = env.merge(
+    'ACOUSTIC_PROJECT_PATH' => spm_proj_path,
+    'ACOUSTIC_LINK_SDK' => 'spm',
+    'ACOUSTIC_PUSH_ENABLED' => '1',
+    'ACOUSTIC_WEB_CAPTURE' => '0',
+    'ACOUSTIC_SDK_VARIANT' => 'ConnectDebug-SP',
+    'ACOUSTIC_SDK_PACKAGE_URL' => DEBUG_URL,
+    'ACOUSTIC_SDK_VERSION' => '2.2.35',
+  )
+  connect_references = lambda do |project|
+    project.root_object.package_references.select { |r| r.respond_to?(:repositoryURL) && r.repositoryURL.to_s.include?('-SP') }
+  end
+  connect_dependencies = lambda do |target|
+    target.package_product_dependencies.select { |d| d.product_name == 'Connect' }
+  end
+
+  2.times do |n|
+    puts "\nSPM run #{n + 1}:"
+    assert system(spm_env, 'ruby', SCRIPT, exception: false), 'script exits 0'
+    project = Xcodeproj::Project.open(spm_proj_path)
+    references = connect_references.call(project)
+    assert references.length == 1, 'the project references one Connect package'
+    assert references.first.repositoryURL == DEBUG_URL, 'it is ConnectDebug-SP'
+    assert references.first.requirement == { 'kind' => 'upToNextMajorVersion', 'minimumVersion' => '2.2.35' }, 'it asks for 2.2.35 up to the next major'
+    %w[ConnectNSE ConnectNCE].each do |name|
+      t = project.targets.find { |x| x.name == name }
+      deps = connect_dependencies.call(t)
+      assert deps.length == 1 && deps.first.package == references.first, "#{name} depends on the Connect product exactly once"
+      assert t.frameworks_build_phase.files.count { |bf| bf.product_ref == deps.first } == 1, "#{name} links that product exactly once"
+      assert t.build_phases.none? { |p| p.respond_to?(:name) && p.name.to_s.include?('xcframeworks') }, "#{name} has no xcframeworks script phase"
+    end
+    app = project.targets.find { |t| t.name == 'App' }
+    assert connect_dependencies.call(app).empty?, 'the App target links the SDK through the plugin package, not directly'
+    assert PLUGIN_SOURCES.none? { |file| app.source_build_phase.files.any? { |bf| bf.file_ref&.path.to_s.end_with?(file) } },
+           'the plugin sources are not in the Compile Sources of App'
+  end
+
+  puts "\nSPM, SDK variant switch ConnectDebug-SP -> Connect-SP:"
+  release_env = spm_env.merge('ACOUSTIC_SDK_VARIANT' => 'Connect-SP', 'ACOUSTIC_SDK_PACKAGE_URL' => RELEASE_URL, 'ACOUSTIC_SDK_VERSION' => '2.3.4')
+  assert system(release_env, 'ruby', SCRIPT, exception: false), 'script exits 0'
+  project = Xcodeproj::Project.open(spm_proj_path)
+  references = connect_references.call(project)
+  assert references.length == 1 && references.first.repositoryURL == RELEASE_URL, 'the one reference now names Connect-SP'
+  assert references.first.requirement['minimumVersion'] == '2.3.4', 'and asks for 2.3.4'
+  %w[ConnectNSE ConnectNCE].each do |name|
+    deps = connect_dependencies.call(project.targets.find { |x| x.name == name })
+    assert deps.length == 1 && deps.first.package == references.first, "#{name} still links the Connect product exactly once"
+  end
+
+  puts "\nSPM, push off:"
+  assert system(release_env.merge('ACOUSTIC_PUSH_ENABLED' => '0'), 'ruby', SCRIPT, exception: false), 'script exits 0'
+  project = Xcodeproj::Project.open(spm_proj_path)
+  assert connect_references.call(project).empty?, 'the project references no Connect package'
+  assert project.targets.none? { |t| %w[ConnectNSE ConnectNCE].include?(t.name) }, 'there are no extension targets'
+
+  # An app that references the Connect packages itself: both of them, and then only its own with push off.
+  own_project = lambda do |name, urls|
+    path = File.join(tmp, name, 'App.xcodeproj')
+    FileUtils.mkdir_p(File.dirname(path))
+    project = Xcodeproj::Project.new(path)
+    app_target = project.new_target(:application, 'App', :ios, '15.1')
+    app_target.build_configurations.each { |c| c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = BUNDLE_ID }
+    urls.each do |url|
+      reference = project.new(Xcodeproj::Project::Object::XCRemoteSwiftPackageReference)
+      reference.repositoryURL = url
+      reference.requirement = { 'kind' => 'exactVersion', 'version' => '2.3.0' }
+      project.root_object.package_references << reference
+      dependency = project.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+      dependency.product_name = 'Connect'
+      dependency.package = reference
+      app_target.package_product_dependencies << dependency
+      build_file = project.new(Xcodeproj::Project::Object::PBXBuildFile)
+      build_file.product_ref = dependency
+      app_target.frameworks_build_phase.files << build_file
+    end
+    project.save
+    path
+  end
+  linked_connect = lambda do |target|
+    target.frameworks_build_phase.files.count { |bf| bf.product_ref&.product_name == 'Connect' }
+  end
+
+  puts "\nSPM, an app that references both Connect packages:"
+  both_path = own_project.call('both', [RELEASE_URL, DEBUG_URL])
+  assert system(spm_env.merge('ACOUSTIC_PROJECT_PATH' => both_path), 'ruby', SCRIPT, exception: false), 'script exits 0'
+  project = Xcodeproj::Project.open(both_path)
+  references = connect_references.call(project)
+  assert references.length == 1 && references.first.repositoryURL == DEBUG_URL, 'one reference stays, the plugin\'s'
+  app = project.targets.find { |t| t.name == 'App' }
+  assert connect_dependencies.call(app).length == 1 && linked_connect.call(app) == 1, 'App still links the Connect product, once'
+  %w[ConnectNSE ConnectNCE].each do |name|
+    assert linked_connect.call(project.targets.find { |t| t.name == name }) == 1, "#{name} links the Connect product once"
+  end
+
+  puts "\nSPM, push off in an app with its own Connect package:"
+  own_path = own_project.call('own', [RELEASE_URL])
+  assert system(spm_env.merge('ACOUSTIC_PROJECT_PATH' => own_path, 'ACOUSTIC_PUSH_ENABLED' => '0'), 'ruby', SCRIPT, exception: false), 'script exits 0'
+  project = Xcodeproj::Project.open(own_path)
+  app = project.targets.find { |t| t.name == 'App' }
+  assert connect_references.call(project).length == 1, 'the app\'s own reference stays'
+  assert connect_dependencies.call(app).length == 1 && !connect_dependencies.call(app).first.package.nil? && linked_connect.call(app) == 1,
+         'App still links the Connect product of it'
+
   puts "\nAll smoke tests passed.\n"
 end

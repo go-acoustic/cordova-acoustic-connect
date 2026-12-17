@@ -39,6 +39,7 @@
 var fs   = require('fs');
 var path = require('path');
 var podSources = require('./pod_sources.js');
+var spm = require('./spm_package.js');
 
 var RELEASE_NAME = 'AcousticConnect';
 var RELEASE_SPEC = '>= 2.3.4';
@@ -173,6 +174,12 @@ module.exports = function (context) {
     }
 
     var projectRoot = context.opts.projectRoot;
+
+    // Installed through Swift Package Manager (cordova-ios 8): the SDK is a package, the Podfile has only the pods of other plugins, and
+    // before_prepare_spm.js selects the variant.
+    if (spm.findPluginPackageDir(path.join(projectRoot, 'platforms', 'ios'))) {
+        return;
+    }
 
     // Read ConnectConfig.json — defaults to release when absent.
     var useRelease  = true;

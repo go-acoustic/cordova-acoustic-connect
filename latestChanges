@@ -19,12 +19,20 @@ Breaking changes
   build with a message that names the setting. An `iOSVersion` that exists only
   as a beta pod, such as 2.3.6, is now looked up on the release pod and
   `pod install` cannot find it: set `useRelease: false` too. After a change of
-  `useRelease` on iOS, remove and re-add the plugin (`cordova plugin rm
-  co.acoustic.connect.push`, then `cordova plugin add`), then `cordova prepare
-  ios`
+  `useRelease` on iOS with cordova-ios 7, remove and re-add the plugin
+  (`cordova plugin rm co.acoustic.connect.push`, then `cordova plugin add`),
+  then `cordova prepare ios`. With cordova-ios 8, `cordova prepare ios` is
+  enough
 
 New features
 
+- iOS: with cordova-ios 8 the plugin installs the Connect iOS SDK through
+  Swift Package Manager: the `Connect-SP` package 2.3.4 or later, or the
+  `ConnectDebug-SP` package 2.2.35 or later with `useRelease: false`. The
+  `ConnectNSE` and `ConnectNCE` extensions link the same package. cordova-ios
+  7 keeps the CocoaPods pod. On cordova-ios 8 `iOSVersion` has no effect, and
+  CocoaPods 1.16.0 or later must still be installed: cordova-ios 8 runs
+  `pod install` once on an empty Podfile
 - Android: the plugin now picks up the newest 11.x Connect Android SDK by
   default, from 11.2.7 on (from 11.2.10-beta with `useRelease: false`). Set
   `AndroidVersion` to keep one version

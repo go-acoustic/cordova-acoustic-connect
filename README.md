@@ -24,7 +24,7 @@ Cordova plugin for integrating [Acoustic Connect](https://acoustic.com/connect/)
 | Xcode | 15+ (iOS builds) |
 | Xcode CLI tools pointed at Xcode | `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` |
 | Android Studio + SDK 34+ | (Android builds) |
-| CocoaPods | `sudo gem install cocoapods` |
+| CocoaPods | `sudo gem install cocoapods` (cordova-ios 8 installs the iOS SDK through Swift Package Manager but still runs `pod install` on an empty Podfile, which needs 1.16.0+) |
 
 ## Configuration
 
@@ -52,7 +52,7 @@ Only `AppKey` and `PostMessageUrl` are required; everything else has a default.
 |---|---|
 | `AppKey` | Required. Connect application key. |
 | `PostMessageUrl` | Required. Connect collector endpoint. |
-| `useRelease` | `true` (default) → the GA SDKs: release pod on iOS, Maven Central on Android, native SDK logging off. `false` → the betas: debug pod on iOS, the beta Maven tree on Android, verbose native SDK logging. |
+| `useRelease` | `true` (default) → the GA SDKs: release SDK on iOS (`Connect-SP` package on cordova-ios 8, `AcousticConnect` pod on cordova-ios 7), Maven Central on Android, native SDK logging off. `false` → the betas: debug SDK on iOS (`ConnectDebug-SP` / `AcousticConnectDebug`), the beta Maven tree on Android, verbose native SDK logging. |
 | `iOSAppGroupIdentifier` | Shared App Group ID between the app and its iOS NSE/NCE extensions. |
 | `iOSDevelopmentTeam` | Apple Team ID. Sets the Xcode signing team automatically, skipping the manual step below. |
 | `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`) instead of the plugin's default, the newest 11.x. Invalid values are ignored with a build warning. |
@@ -99,7 +99,10 @@ npx cordova build ios
 A single flag, `Connect.useRelease` in `ConnectConfig.json`, controls both platforms — there is no build-time flag or CLI variable. It is `true` when left out: an app that sets nothing builds on the GA SDKs (iOS `AcousticConnect` 2.3.4 or later, Android 11.2.7 or a later 11.x release). Set `"useRelease": false` to build on the betas (iOS `AcousticConnectDebug`, Android `11.2.10-beta` or a later 11.x, or the version `AndroidVersion` pins).
 
 - Android reads it fresh on every `cordova build android` — no extra step.
-- iOS bakes the CocoaPods pod name (`AcousticConnect` vs `AcousticConnectDebug`) into `plugin.xml` when the plugin is installed, so after changing the flag you must remove and re-add the plugin (see the clean rebuild above) for it to take effect.
+- iOS on cordova-ios 8 installs the plugin as a Swift package: `cordova prepare ios` sets the SDK package (`Connect-SP` vs `ConnectDebug-SP`) in the plugin's `Package.swift` and in the `ConnectNSE`/`ConnectNCE` targets, no re-add needed.
+- iOS on cordova-ios 7 bakes the CocoaPods pod name (`AcousticConnect` vs `AcousticConnectDebug`) into `plugin.xml` when the plugin is installed, so after changing the flag you must remove and re-add the plugin (see the clean rebuild above) for it to take effect.
+
+See the [plugin README](plugins/cordova-acoustic-mobile-connect-push/README.md#ios-swift-package-manager-or-cocoapods) for the two iOS install paths.
 
 ## Running on device / simulator
 

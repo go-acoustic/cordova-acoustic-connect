@@ -21,6 +21,7 @@
 const fs   = require('fs');
 const path = require('path');
 const podSources = require('./pod_sources.js');
+const spm = require('./spm_package.js');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -796,7 +797,21 @@ module.exports = function (context) {
     const projectName  = resolveProjectName(iosDir);
     const pluginIosDir = resolvePluginRoot(projectRoot);
     const extensions   = buildExtensions(appBundleId);
-    const pod          = podVariantFromPodsJson(iosDir);
+    // cordova-ios 8 installed the plugin as a Swift package: no pod, no xcframeworks phase, no plugin sources in the App target. The extension
+    // targets link the Connect package of the variant the plugin's Package.swift selects. That variant is set here as well as in
+    // before_prepare_spm.js: a prepare that restores the platform or the plugin fires before_prepare before the package is installed.
+    const packageDir   = spm.findPluginPackageDir(iosDir);
+    const useSpm       = !!packageDir;
+    if (useSpm) {
+        spm.applyUseRelease(projectRoot, packageDir, 'after_prepare');
+    }
+    const sdkPackage   = useSpm
+        ? spm.SDK_PACKAGES[spm.getVariant(fs.readFileSync(path.join(packageDir, 'Package.swift'), 'utf8'))]
+        : null;
+    if (useSpm && !sdkPackage) {
+        throw new Error('[after_prepare] ' + path.join(packageDir, 'Package.swift') + ' has no `let useRelease = true|false` line');
+    }
+    const pod          = useSpm ? null : podVariantFromPodsJson(iosDir);
 
     // 1. Copy NSE/NCE source files with placeholder substituted
     if (pushEnabled) {
@@ -805,8 +820,10 @@ module.exports = function (context) {
         console.log('[after_prepare] Connect.PushEnabled is false — no ConnectNSE/ConnectNCE extensions');
     }
 
-    // 2. Copy plugin source files to platforms/ios (pbxproj registration is done by Ruby)
-    copyPluginSourceFiles(pluginIosDir, iosDir);
+    // 2. Copy plugin source files to platforms/ios (pbxproj registration is done by Ruby). The Swift package compiles them from the plugin.
+    if (!useSpm) {
+        copyPluginSourceFiles(pluginIosDir, iosDir);
+    }
 
     // 3. pbxproj surgery via xcodeproj Ruby gem — creates/repairs NSE/NCE targets,
     //    embed phase, target dependencies, system frameworks, xcframeworks script phase,
@@ -821,8 +838,11 @@ module.exports = function (context) {
         ACOUSTIC_PROJECT_PATH:  path.join(iosDir, projectName + '.xcodeproj'),
         ACOUSTIC_APP_TARGET:    projectName,
         ACOUSTIC_APP_BUNDLE_ID: appBundleId,
-        ACOUSTIC_SDK_VARIANT:   pod.name,
-        ACOUSTIC_WEB_CAPTURE:   hasWebCapture(pod) ? '1' : '0',
+        ACOUSTIC_LINK_SDK:      useSpm ? 'spm' : 'pods',
+        ACOUSTIC_SDK_VARIANT:   useSpm ? sdkPackage.name : pod.name,
+        ACOUSTIC_SDK_PACKAGE_URL: useSpm ? sdkPackage.url : '',
+        ACOUSTIC_SDK_VERSION:   useSpm ? sdkPackage.from : '',
+        ACOUSTIC_WEB_CAPTURE:   !useSpm && hasWebCapture(pod) ? '1' : '0',
         ACOUSTIC_APP_VERSION:   appVersion,
         ACOUSTIC_PUSH_ENABLED:  pushEnabled ? '1' : '0',
     });
@@ -839,7 +859,8 @@ module.exports = function (context) {
     patchAppTargetHeaderSearchPaths(iosDir, projectName);
 
     // 4. Update Podfile
-    const podfileChanged = updatePodfile(iosDir, pushEnabled);
+    //    Not on the SPM path: the Podfile there belongs to the pods of other plugins, and the extensions get the SDK as a package.
+    const podfileChanged = useSpm ? false : updatePodfile(iosDir, pushEnabled);
 
     // 5. Update host-app entitlements (push on), or take the push background mode out (push off)
     if (pushEnabled) {
@@ -876,7 +897,7 @@ module.exports = function (context) {
     //    Running the patch here guarantees the correct quoted form is in the
     //    pbxproj regardless of the pod install write order.
     const pbxprojPath = path.join(iosDir, projectName + '.xcodeproj', 'project.pbxproj');
-    if (fs.existsSync(pbxprojPath)) {
+    if (!useSpm && fs.existsSync(pbxprojPath)) {
         patchXcframeworksScriptPhases(pbxprojPath, pod.name);
     }
 

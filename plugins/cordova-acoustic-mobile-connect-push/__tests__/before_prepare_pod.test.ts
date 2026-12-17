@@ -59,6 +59,26 @@ function touchXcodeproj(name: string): void {
 const DEBUG_CONFIG   = { Connect: { AppKey: 'k', PostMessageUrl: 'u', useRelease: false } };
 const RELEASE_CONFIG = { Connect: { AppKey: 'k', PostMessageUrl: 'u', useRelease: true  } };
 
+// ── Swift Package Manager install (cordova-ios 8) ─────────────────────────────
+
+describe('plugin installed through Swift Package Manager', () => {
+    it('leaves the Podfile and pods.json alone: the SDK is a package there', () => {
+        writeConfig(DEBUG_CONFIG);
+        writePodfile('# only the pods of other plugins\n');
+        writePodsJson({ libraries: {} });
+        const listing = path.join(iosDir, 'packages', 'cordova-ios-plugins');
+        fs.mkdirSync(listing, { recursive: true });
+        fs.writeFileSync(path.join(listing, 'Package.swift'),
+            'package.dependencies.append(.package(name: "co.acoustic.connect.push", path: "../co.acoustic.connect.push"))\n');
+        const copy = path.join(iosDir, 'packages', 'co.acoustic.connect.push');
+        fs.mkdirSync(copy, { recursive: true });
+        fs.writeFileSync(path.join(copy, 'Package.swift'), 'let useRelease = false\n');
+        hook(makeContext(tmpDir, ['ios']));
+        expect(readPodfile()).toBe('# only the pods of other plugins\n');
+        expect(readPodsJson()).toEqual({ libraries: {} });
+    });
+});
+
 // ── platform guard ────────────────────────────────────────────────────────────
 
 describe('platform guard', () => {

@@ -175,3 +175,70 @@ describe('project resolution guard', () => {
         expect(execSync).not.toHaveBeenCalled();
     });
 });
+
+describe('plugin installed through Swift Package Manager (cordova-ios 8)', () => {
+    const packageSwift = fs.readFileSync(path.join(__dirname, '..', 'Package.swift'), 'utf8');
+
+    function installAsSpm(useRelease: boolean): void {
+        fs.mkdirSync(path.join(iosDir, 'App.xcodeproj'), { recursive: true });
+        fs.writeFileSync(path.join(iosDir, 'App.xcodeproj', 'project.pbxproj'), '// the extension script is mocked\n');
+        const copy = path.join(iosDir, 'packages', 'co.acoustic.connect.push');
+        fs.mkdirSync(copy, { recursive: true });
+        fs.writeFileSync(path.join(copy, 'Package.swift'), packageSwift.replace('let useRelease = true', `let useRelease = ${useRelease}`));
+        fs.mkdirSync(path.join(iosDir, 'packages', 'cordova-ios-plugins'), { recursive: true });
+        fs.writeFileSync(
+            path.join(iosDir, 'packages', 'cordova-ios-plugins', 'Package.swift'),
+            'package.dependencies.append(.package(name: "co.acoustic.connect.push", path: "../co.acoustic.connect.push"))\n',
+        );
+        fs.writeFileSync(path.join(tmpDir, 'config.xml'), '<widget id="co.example.app" version="1.0.0"></widget>');
+        writeConfig({ Connect: { iOSAppGroupIdentifier: 'group.co.example', useRelease } });
+    }
+
+    function rubyEnv(): Record<string, string> {
+        const call = (execSync as jest.Mock).mock.calls.find((c) => String(c[0]).includes('add_ios_push_extensions.rb'));
+        expect(call).toBeDefined();
+        return call[1].env;
+    }
+
+    it.each([
+        [false, 'ConnectDebug-SP', 'https://github.com/go-acoustic/ConnectDebug-SP.git', '2.2.35'],
+        [true, 'Connect-SP', 'https://github.com/go-acoustic/Connect-SP.git', '2.3.4'],
+    ])('hands the SDK package of useRelease=%s to the extension script, and touches no Podfile or pod', (useRelease, name, url, from) => {
+        installAsSpm(useRelease as boolean);
+        hook(makeContext(tmpDir));
+        const env = rubyEnv();
+        expect(env.ACOUSTIC_LINK_SDK).toBe('spm');
+        expect(env.ACOUSTIC_SDK_VARIANT).toBe(name);
+        expect(env.ACOUSTIC_SDK_PACKAGE_URL).toBe(url);
+        expect(env.ACOUSTIC_SDK_VERSION).toBe(from);
+        expect(env.ACOUSTIC_WEB_CAPTURE).toBe('0');
+        expect(fs.existsSync(path.join(iosDir, 'Podfile'))).toBe(false);
+        const commands = (execSync as jest.Mock).mock.calls.map((c) => String(c[0]));
+        expect(commands.some((c) => c.includes('pod install'))).toBe(false);
+    });
+
+    it('does not copy the plugin sources into the app: the package compiles them', () => {
+        installAsSpm(false);
+        hook(makeContext(tmpDir));
+        expect(fs.existsSync(path.join(iosDir, 'App', 'Plugins', 'co.acoustic.connect.push'))).toBe(false);
+    });
+
+    it.each([
+        [true, false, 'ConnectDebug-SP'],
+        [false, true, 'Connect-SP'],
+    ])('sets the package to ConnectConfig.json when it says another (package useRelease=%s, config %s): a restoring prepare installs the package after before_prepare', (packageRelease, configRelease, name) => {
+        installAsSpm(packageRelease as boolean);
+        writeConfig({ Connect: { iOSAppGroupIdentifier: 'group.co.example', useRelease: configRelease } });
+        hook(makeContext(tmpDir));
+        expect(rubyEnv().ACOUSTIC_SDK_VARIANT).toBe(name);
+        expect(fs.readFileSync(path.join(iosDir, 'packages', 'co.acoustic.connect.push', 'Package.swift'), 'utf8'))
+            .toContain(`let useRelease = ${configRelease}`);
+    });
+
+    it('stops when the package has no useRelease line', () => {
+        installAsSpm(false);
+        fs.writeFileSync(path.join(iosDir, 'packages', 'co.acoustic.connect.push', 'Package.swift'), '// nothing');
+        expect(() => hook(makeContext(tmpDir))).toThrow(/useRelease/);
+        expect(execSync).not.toHaveBeenCalled();
+    });
+});

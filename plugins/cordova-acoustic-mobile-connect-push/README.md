@@ -10,7 +10,8 @@ Cordova plugin for [Acoustic Connect](https://acoustic.com/connect/) (CDP + enga
 | Cordova CLI | `npm install -g cordova` |
 | iOS deployment target | 15.1+ |
 | Xcode | 15+ |
-| CocoaPods | `sudo gem install cocoapods` |
+| cordova-ios | 8 or later installs the iOS SDK through Swift Package Manager; 7 installs it through CocoaPods (see [iOS: Swift Package Manager or CocoaPods](#ios-swift-package-manager-or-cocoapods)) |
+| CocoaPods | `sudo gem install cocoapods`. Needed on cordova-ios 7, and on cordova-ios 8 too (1.16.0 or later: it runs `pod install` once on an empty Podfile) |
 | Android `minSdk` | 26 |
 | Android Studio + SDK | 34+ |
 
@@ -49,9 +50,9 @@ Create `ConnectConfig.json` at your Cordova project root (gitignored — never c
 | `PostMessageUrl` | Required. Connect collector endpoint. |
 | `iOSAppGroupIdentifier` | Shared App Group ID between the app and its iOS NSE/NCE extensions. |
 | `iOSDevelopmentTeam` | Apple Team ID. Sets the Xcode signing team automatically, skipping the manual Signing & Capabilities step below. |
-| `useRelease` | Optional boolean, `true` by default: the app gets the GA Connect SDKs, the `AcousticConnect` pod on iOS and the release on Maven Central on Android, and native SDK logging is off. `false` opts into the betas: the `AcousticConnectDebug` pod on iOS, the Maven tree of the betas on Android, and verbose native SDK logging. See "SDK variant" below. |
+| `useRelease` | Optional boolean, `true` by default: the app gets the GA Connect SDKs, the release SDK on iOS (the `Connect-SP` package on cordova-ios 8, the `AcousticConnect` pod on cordova-ios 7) and the release on Maven Central on Android, and native SDK logging is off. `false` opts into the betas: the debug SDK on iOS (`ConnectDebug-SP` / `AcousticConnectDebug`), the Maven tree of the betas on Android, and verbose native SDK logging. See "SDK variant" below. |
 | `AndroidVersion` | Pins a specific Connect Android SDK version (`x.y.z`, or `x.y.z-beta` with `useRelease: false`) instead of the plugin's default, the newest 11.x: `[11.2.7, 12.0.0)`, releases only, or `[11.2.10-beta, 12.0.0)` with `useRelease: false`, betas included. Invalid values are ignored with a build warning. A `-beta` version with `useRelease` `true` or left out stops the build. |
-| `iOSVersion` | Pins a specific Connect iOS SDK pod version (`x.y.z`) instead of the plugin's default (floating, CocoaPods resolves the newest version: `>= 2.3.4` for the release pod, the default; `>= 2.2.35` for the beta pod with `useRelease: false`). Taps and gestures on page elements are logged only with `2.2.35` or later. Values below `2.1.51` — the first build with the iOS screen-capture and WebView fixes — and non-version strings are ignored with a build warning. |
+| `iOSVersion` | CocoaPods path only (cordova-ios 7): ignored on cordova-ios 8, where Swift Package Manager resolves the newest `2.x` SDK at or above the floor. Pins a specific Connect iOS SDK pod version (`x.y.z`) instead of the plugin's default (floating, CocoaPods resolves the newest version: `>= 2.3.4` for the release pod, the default; `>= 2.2.35` for the beta pod with `useRelease: false`). Taps and gestures on page elements are logged only with `2.2.35` or later. Values below `2.1.51` — the first build with the iOS screen-capture and WebView fixes — and non-version strings are ignored with a build warning. |
 | `PushEnabled` | Optional boolean, `true` by default (push has always been on in this plugin). `false` builds the app without push: on Android the analytics-only `connect` artifact and no Firebase, on iOS the SDK is enabled without push and the build has no `ConnectNSE`/`ConnectNCE` extensions, no App Group or `aps-environment` entitlement and no `remote-notification` background mode; the `push.*` calls reject with `ACOUSTIC_PUSH_DISABLED`. See "Turning push off" below. |
 | `iOSPushMode` | `'automatic'` (default) or `'manual'`. iOS only — Android is always `'automatic'` at the bridge boundary. |
 | `AndroidNotificationIconResName` | Drawable resource name for the push notification icon on Android. Fallback chain: your name → the plugin's bundled `ic_notification` (correct default — launcher icons crash at delivery) → `ic_launcher` (legacy) → the SDK's own default. |
@@ -79,7 +80,7 @@ An app that sets nothing builds on the GA SDKs. To build on the betas, set `"use
 
 The flag reaches Android via `www/AcousticConnectNativeConfig.json` (generated alongside the iOS native config, bundled into `assets/www/` by Cordova) — deliberately not via an app-level `EOCoreBasicConfig.properties` asset override, since Android's asset merge replaces the *entire* file on a name collision and the SDK's bundled default carries several other required keys (e.g. `PostMessageTimeInterval`) that a partial override would silently drop, crashing at `enable()` time.
 
-Android reads the flag fresh on every build; iOS bakes the CocoaPods pod name into `plugin.xml` when the plugin is installed, so after changing `useRelease` you must remove and re-add the plugin for it to take effect:
+Android reads the flag fresh on every build. On iOS with cordova-ios 8 (Swift Package Manager) so does `cordova prepare ios`: `before_prepare_spm.js` sets the SDK package in the plugin's `Package.swift`, `Connect-SP` (release) or `ConnectDebug-SP` (debug), and `after_prepare.js` points the `ConnectNSE`/`ConnectNCE` targets at the same one. On cordova-ios 7 (CocoaPods) the pod name is baked into `plugin.xml` when the plugin is installed, so after changing `useRelease` you must remove and re-add the plugin for it to take effect:
 
 ```sh
 npx cordova plugin rm co.acoustic.connect.push
@@ -88,6 +89,21 @@ npx cordova prepare ios
 ```
 
 A full `cordova platform rm ios && cordova platform add ios` is **not** required for this — earlier versions of the plugin left a stale `"[CP] Prepare AcousticConnectDebug xcframeworks"` (or `AcousticConnect`) script phase behind on the `ConnectNSE`/`ConnectNCE` targets after a Debug↔Release switch, whose referenced `.xcfilelist` no longer existed post-switch and failed the build with `Unable to load contents of file list: ...`. The plugin's `after_prepare` hook now removes any such stale phase from a previous SDK variant before adding the current one, so the lighter `plugin rm`/`add` workflow above is sufficient.
+
+### iOS: Swift Package Manager or CocoaPods
+
+The plugin has two iOS install paths, picked by cordova-ios:
+
+| | cordova-ios 8 | cordova-ios 7 |
+|---|---|---|
+| How the plugin is installed | Swift package (`package="swift"` in `plugin.xml`, `Package.swift` at the plugin root, named after the plugin id `co.acoustic.connect.push`) | `<source-file>` entries and a CocoaPods pod |
+| Connect SDK | `Connect-SP` (`useRelease: true`, the default, from `2.3.4`) or `ConnectDebug-SP` (`useRelease: false`, from `2.2.35`); taps and gestures on page elements are logged with either, product `Connect` | `AcousticConnect` / `AcousticConnectDebug` pod from `go-acoustic/PodSpecs` |
+| `ConnectNSE` / `ConnectNCE` | Link the `Connect` product of that package (the project references the same package) | Nested Podfile targets and an xcframeworks script phase |
+| `iOSVersion` | Ignored | Pins the pod |
+
+The pod in `plugin.xml` is marked `nospm="true"`, so cordova-ios 8 does not install it. cordova-ios 8 still applies the `<source>` entries and `use_frameworks!` of the plugin's CocoaPods block, so it runs `pod install` on an empty Podfile: CocoaPods has to be installed, and no pod is added. The plugin's own hooks leave the Podfile alone on the Swift Package Manager path.
+
+Check which path an app took: `platforms/ios/packages/cordova-ios-plugins/Package.swift` lists `co.acoustic.connect.push` on cordova-ios 8 (the package is a copy under `platforms/ios/packages/`, or the plugin's own folder after `cordova plugin add --link`, where the hook rewrites that folder's `Package.swift` in place), and `platforms/ios/Podfile` names the `AcousticConnect` pod on cordova-ios 7.
 
 Note: `useRelease` only controls the native SDK's own logcat output. The plugin bridge's own log level (`ConnectPlugin.kt`) is set separately via `AcousticConnect.setLogLevel()` from JavaScript.
 

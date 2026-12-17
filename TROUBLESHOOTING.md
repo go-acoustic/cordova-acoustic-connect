@@ -9,7 +9,7 @@ Common issues when building or running an app with the `cordova-acoustic-connect
 | Android | JDK 17 (the plugin sets `AndroidJavaSourceCompatibility`/`AndroidJavaTargetCompatibility`/`AndroidKotlinJVMTarget` to 17) |
 | Android | A standalone Gradle install — see note below |
 | Android | Firebase `google-services.json` at the Cordova project root |
-| iOS | Xcode 15+ and CocoaPods |
+| iOS | Xcode 15+ and CocoaPods (cordova-ios 8 links the SDK through Swift Package Manager, and still runs `pod install` once on an empty Podfile, which needs 1.16.0+) |
 | iOS | A real APNs auth key uploaded for your app — iOS push uses direct APNs, not Firebase |
 
 ## Android
@@ -35,6 +35,9 @@ Common issues when building or running an app with the `cordova-acoustic-connect
 | No push received even with a valid device token | Real APNs auth key (`.p8`) not uploaded, or uploaded to the wrong place | Upload the key wherever your Acoustic Connect app/channel push configuration expects it — this is not a Firebase step for iOS (verify the exact console/location with your Acoustic Connect account team; not confirmed in this repo). |
 | Push never arrives when testing on the iOS Simulator | Simulators can't register for real APNs tokens or receive server-sent pushes — `registerForRemoteNotifications()` fails there regardless of app/plugin config. `xcrun simctl push` only delivers a locally-injected payload for UI testing, not a real end-to-end push | Use a physical device for end-to-end push testing; use `xcrun simctl push` only to test notification UI/handling code |
 | `xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance` | Command Line Tools are selected instead of the full Xcode install | Check with `xcode-select -p`; fix with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` |
+| cordova-ios 8: `xcodebuild` fails with `Could not resolve package dependencies` naming `Connect-SP` or `ConnectDebug-SP` | Swift Package Manager cannot reach `github.com/go-acoustic` (offline, proxy, or a stale cache) | Check network access to GitHub and that `https://github.com/go-acoustic/Connect-SP` opens; then `xcodebuild -resolvePackageDependencies -workspace platforms/ios/App.xcworkspace -scheme App`, or File → Packages → Reset Package Caches in Xcode |
+| cordova-ios 8: Xcode stops on two packages with the module `Connect` | The app, or another plugin, also references the other SDK package (`Connect-SP` vs `ConnectDebug-SP`) | Link one SDK package only: the plugin takes it from `Connect.useRelease`, and `cordova prepare ios` rewrites its own reference in the project |
+| `iOSVersion` in `ConnectConfig.json` has no effect | It pins the CocoaPods pod, so only cordova-ios 7 reads it; with cordova-ios 8 Swift Package Manager takes the newest `2.x` at or above the floor | Not available on the Swift Package Manager path yet; use cordova-ios 7 to pin an SDK version |
 | CocoaPods fails with a platform-compatibility error naming `AcousticConnect`/`AcousticConnectDebug` | Project's `deployment-target` is set below the SDK's minimum (iOS 15.0; the plugin defaults `deployment-target` to 15.1) | Remove any `config.xml` override of `deployment-target` below 15.1, or raise it to at least 15.1 |
 
 ## Analytics
