@@ -10,7 +10,9 @@
 
 import Foundation
 import UIKit
+#if canImport(Cordova)
 import Cordova
+#endif
 #if CONNECT_WEB_CAPTURE
 @_spi(ConnectPlugins) import Connect
 #endif

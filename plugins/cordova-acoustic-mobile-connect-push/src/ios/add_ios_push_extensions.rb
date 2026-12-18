@@ -173,14 +173,11 @@ raise "No application target found in #{PROJECT_PATH} (looked for '#{APP_TARGET_
 # project it references.
 #
 # NOTE on the related "import Cordova fails — no such module 'Cordova'"
-# report: that failure mode is specific to the same legacy subproject
-# architecture (a plain static-library target with no generated modulemap).
-# It is intentionally NOT patched here — synthesizing a correct
-# module.modulemap + SWIFT_INCLUDE_PATHS blind, with no cordova-ios <8.0
-# checkout available in this repo to build and verify against, risks
-# corrupting the working cordova-ios 8.x/SPM case (where `import Cordova`
-# already works via the package's auto-vended module) for an unverified fix
-# to a path this plugin cannot test. Flagged as a known gap rather than guessed.
+# report: on that legacy layout the app links the static libCordova.a, which
+# vends no Cordova module, and the Swift plugin sources see the Cordova classes
+# through the app's bridging header instead. ConnectPlugin.swift and
+# ConnectWebEvents.swift therefore import Cordova under `#if canImport(Cordova)`
+# (CI builds the Demo on cordova-ios 7 and 8); nothing is patched for it here.
 MIN_XCODE15_DEPLOYMENT_TARGET = '12.0'
 
 project.root_object.project_references.each do |ref|

@@ -10,7 +10,9 @@
 
 import Foundation
 import UserNotifications
+#if canImport(Cordova)
 import Cordova
+#endif
 import Connect
 
 // MARK: - Push adapters (manual mode)
