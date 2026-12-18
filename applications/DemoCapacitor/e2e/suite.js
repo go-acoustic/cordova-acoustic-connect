@@ -50,8 +50,8 @@ function buildSuite(args) {
         return cordova.buildSuite({ platform: 'android', phase: 'default' })
             .filter(function (row) { return row.check === 'screenview-present'; })
             .concat([{
-                name: 'capture off (' + PHASES[phase].description + '): no layout (type 10) is sent',
-                check: 'type-absent', type: 10
+                name: 'capture off (' + PHASES[phase].description + '): no automatic layout (type 10) is sent',
+                check: 'type-absent', type: 10, exceptLayoutNames: [scenario.EXPLICIT_LAYOUT_NAME]
             }]);
     }
     // steps for APIs the Capacitor plugin does not have yet are skipped by the app, so their checks stay out

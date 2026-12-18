@@ -156,7 +156,10 @@ function buildSuite(args) {
     scenario.expectations()
         .filter(function (e) { return e.check === 'screenview-present'; })
         .forEach(function (e) { rows.push(adapt(e, platform)); });
-    rows.push({ name: 'capture off (' + PHASES[phase].description + '): no layout (type 10) is sent', check: 'type-absent', type: 10 });
+    rows.push({
+        name: 'capture off (' + PHASES[phase].description + '): no automatic layout (type 10) is sent',
+        check: 'type-absent', type: 10, exceptLayoutNames: [scenario.EXPLICIT_LAYOUT_NAME]
+    });
     return rows;
 }
 

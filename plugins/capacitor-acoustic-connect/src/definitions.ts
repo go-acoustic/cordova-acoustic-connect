@@ -130,12 +130,15 @@ export interface AcousticConnectConfig {
    */
   androidVersion?: string;
   /**
-   * Pins another Connect iOS SDK than the plugin's, as `x.y.z` (the Cordova plugin's `iOSVersion`), not below 2.1.51; below 2.2.35 taps and
-   * gestures on page elements are not logged. Empty or left out keeps the plugin's default (the newest 2.x). Read when `pod install` runs, so it
+   * Pins another Connect iOS SDK than the plugin's, as `x.y.z` (the Cordova plugin's `iOSVersion`), not below 2.1.51; below 2.2.35 (beta) or
+   * 2.3.4 (release) taps and gestures on page elements are not logged. Empty or left out keeps the plugin's default (the newest 2.x). Read when `pod install` runs, so it
    * applies to an app that uses CocoaPods; with Swift Package Manager the npm package's `Package.swift` fixes the version and this has no effect.
    */
   iosVersion?: string;
-  /** The SDK's remote kill switch. Off unless set: the SDKs ship with it on. */
+  /**
+   * The SDK's remote kill switch. Off unless set: the SDKs ship with it on. On iOS the SDK turns it back on
+   * when it starts, whatever this says (an SDK defect).
+   */
   killSwitchEnabled?: boolean;
   killSwitchUrl?: string;
   /** `null` or left out keeps the SDK's own default; only an explicit value acts. */
@@ -190,8 +193,9 @@ export interface AcousticConnectApi {
   isSdkEnabled(): Promise<boolean>;
   flushQueues(): Promise<void>;
   /**
-   * Names the screen that later events are attributed to. It only names the screen and logs no screen view, on Android and iOS
-   * (on Android, versions up to 1.1.11 also logged a LOAD). A hybrid app logs each screen of its page (a tab, a route, a view inside
+   * Names the screen that later events are attributed to. It logs no screen view itself, on Android and iOS (on Android, versions
+   * up to 1.1.11 also logged a LOAD). On iOS it renames the screen on display, so the screen view and layout (with its screenshot)
+   * that the SDK logged when the WebView appeared go out under this name. A hybrid app logs each screen of its page (a tab, a route, a view inside
    * one) itself: on a move, `logScreenViewContextLoad` for the next screen, then `logScreenViewContextUnload` for the one left.
    *
    * @param name Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.
@@ -200,6 +204,11 @@ export interface AcousticConnectApi {
   logCustomEvent(eventName: string, values?: Record<string, FlatValue>, level?: number): Promise<void>;
   logClickEvent(controlId: string, data?: Record<string, FlatValue>): Promise<void>;
   logTextChangeEvent(controlId: string, options?: TextChangeOptions): Promise<void>;
+  /**
+   * Logs a Connect signal. Connect reads the signal's fields (`signalType` and the rest) at the top level of `values`. The sample
+   * app's nested payload (`signalContent: {...}`) only checks that nested JSON reaches the collector intact; Connect does not
+   * process a signal shaped that way.
+   */
   logSignal(values: SignalValues, level?: number): Promise<void>;
   logExceptionEvent(message: string, stackInfo?: string, unhandled?: boolean): Promise<void>;
   /**
@@ -210,8 +219,8 @@ export interface AcousticConnectApi {
    */
   logScreenViewContextLoad(logicalPageName: string, referrer?: string | null): Promise<void>;
   /**
-   * Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen: the Android SDK refuses an UNLOAD
-   * of the current screen.
+   * Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen. The SDK sends the UNLOAD as given;
+   * it does not end the current screen.
    *
    * @param logicalPageName Screen name. Rejects with `ACOUSTIC_INVALID_ARGS` when empty.
    * @param referrer The referrer the screen was entered with (its LOAD's); empty or `null` means none.

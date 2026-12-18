@@ -62,6 +62,24 @@ describe('build-extras.gradle: where the Connect Android SDK comes from', () => 
         expect(GRADLE).toContain('-keep class com.acoustic.connect.android.connectmod.model.ConnectWebTarget { public <init>(...); }');
         expect(GRADLE).toContain('android.buildTypes.configureEach { proguardFile connectWebCaptureRules }');
     });
+
+    it.each(['ConfigService', 'EnvironmentalDataService', 'QueueService'])(
+        'keeps the no-argument constructor of the EOCore %s the SDK creates by reflection', (service) => {
+            expect(GRADLE).toContain(`-keep class com.ibm.eo.service.${service} { public <init>(); }`);
+        });
+
+    it('keeps Tealeaf.flushAll, which ConnectPlugin.kt finds by reflection', () => {
+        expect(GRADLE).toContain('-keep class com.tl.uic.Tealeaf { public static void flushAll(java.lang.Boolean); }');
+    });
+
+    it('keeps the plugin classes Cordova creates by name from config.xml', () => {
+        expect(GRADLE).toContain('-keep class co.acoustic.connect.cordova.plugin.ConnectPlugin { public <init>(); }');
+        expect(GRADLE).toContain('-keep class co.acoustic.connect.cordova.plugin.ConnectSystemWebViewEngine { public <init>(android.content.Context, org.apache.cordova.CordovaPreferences); }');
+    });
+
+    it('keeps SystemWebViewClient.parentEngine, which ConnectSystemWebView.kt reads by name', () => {
+        expect(GRADLE).toContain('-keepclassmembers class org.apache.cordova.engine.SystemWebViewClient { *** parentEngine; }');
+    });
 });
 
 describe('build-extras.gradle: PushEnabled decides the artifact and Firebase', () => {

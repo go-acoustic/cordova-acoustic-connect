@@ -25,6 +25,9 @@
     // Typed on purpose: the masked text must come back as X characters of this length,
     // and this exact string must appear nowhere on the wire.
     var SECRET_TEXT = 'hunter2-secret';
+    // The layout the app requests itself with logScreenLayout; a capture-off phase still allows it. No screen view uses
+    // this name, so an automatic layout (named after the current screen on Android) cannot pass for it.
+    var EXPLICIT_LAYOUT_NAME = 'e2e_requested_layout';
     var MASKED_TEXT = new Array(SECRET_TEXT.length + 1).join('X');
 
     // Expectations are platform-neutral. `expected` keeps its real JS type; the suite
@@ -152,7 +155,7 @@
             optional: true,
             description: 'Request a layout capture explicitly (only that the call is accepted; the layout itself is checked by the capture checks)',
             needs: 'logScreenLayout',
-            run: function (A) { return A.logScreenLayout('e2e_checkout', 500); },
+            run: function (A) { return A.logScreenLayout(EXPLICIT_LAYOUT_NAME, 500); },
             expect: []
         },
         {
@@ -258,6 +261,7 @@
 
     return {
         SECRET_TEXT: SECRET_TEXT,
+        EXPLICIT_LAYOUT_NAME: EXPLICIT_LAYOUT_NAME,
         STEPS: STEPS,
         OPTIONAL_STEP_IDS: OPTIONAL_STEP_IDS,
         BASELINE: BASELINE,

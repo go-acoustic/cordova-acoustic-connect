@@ -250,7 +250,7 @@ describe('capture-off suites (ios)', () => {
     for (const phase of ['screen-capture-off', 'layout-config-off']) {
         it(`${phase}: no layout, but the screen views the app logs are still there`, () => {
             const rows: Row[] = suite.buildSuite({ platform: 'ios', phase });
-            expect(rows.find((r) => r.check === 'type-absent' && r.type === 10)).toBeDefined();
+            expect(rows.find((r) => r.check === 'type-absent' && r.type === 10)?.exceptLayoutNames).toEqual(['e2e_requested_layout']);
             expect(rows.filter((r) => r.check === 'screenview-present').map((r) => r.state)).toEqual(['LOAD', 'UNLOAD']);
             expect(rows.some((r) => r.check === 'layout-controls')).toBe(false);
         });

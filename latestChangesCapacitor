@@ -51,12 +51,11 @@ New features
   which the default, 11.2.7 or later, is; an `androidVersion` below it logs nothing. iOS
   needs the Connect iOS SDK 2.2.35 or later: the `AcousticConnect` pod 2.3.4 or
   later, which CocoaPods takes by default, the `AcousticConnectDebug` pod with
-  `useRelease: false`, and the beta npm package on Swift Package Manager. The
-  public npm package on Swift Package Manager or an `iosVersion` below 2.2.35
-  logs nothing on iOS
+  `useRelease: false`, and both npm packages on Swift Package Manager. An
+  `iosVersion` below 2.2.35 (beta) or 2.3.4 (release) logs nothing on iOS
 - iOS, the Connect iOS SDK build: with Swift Package Manager the npm package
   decides. The beta package links the beta SDK, `ConnectDebug-SP` from 2.2.35;
-  the public package the release SDK, `Connect-SP` from 2.1.51. With CocoaPods
+  the public package the release SDK, `Connect-SP` from 2.3.4. With CocoaPods
   `useRelease` decides, as on Android: by default the `AcousticConnect` pod
   2.3.4 or newer, with `useRelease: false` the `AcousticConnectDebug` pod 2.2.35
   or newer
@@ -81,6 +80,14 @@ New features
 
 Bug fixes
 
+- Android: an app built with R8 minification now sends data. The plugin keeps
+  the constructors of the SDK services that Connect Android 11.2.7 creates by
+  reflection, and `Tealeaf.flushAll`, which the plugin calls by reflection to
+  post the queue at once. Up to 1.2.4 the app logged "EOCore Library Error" and
+  sent nothing
+- iOS: the public npm package on Swift Package Manager now logs taps and
+  gestures on page elements. It links `Connect-SP` from 2.3.4 with the capture
+  code; up to 1.2.4 it linked 2.1.51 and was compiled without it
 - iOS: tapping a push notification that launched a killed app now runs its
   action (open URL, open dialer) in automatic push mode when the SDK is started
   by `enable()` from the page (`autoEnable: false`, or no keys in the plugin
@@ -115,7 +122,7 @@ Our environment for this release
 - Capacitor 8, Node 22
 - iOS 15.1 to 26.x (Connect iOS SDK 2.3.4 or newer on CocoaPods, floating, the
   release build; 2.2.35 or newer, the beta build, with `useRelease: false` and in
-  the beta package; the release build 2.1.51 or newer in the public package on
+  the beta package; the release build 2.3.4 or newer in the public package on
   Swift Package Manager); also tested on iOS 27.0 (simulator,
   run with Xcode 27)
 - Android minSdk 26, SDK 36 (Connect Android SDK 11.2.7 or later by default); also tested on
@@ -130,6 +137,12 @@ Known issues
   takes the place of Capacitor's notification router, so Capacitor's push and
   local-notification events (such as `pushNotificationActionPerformed`) do not
   reach the app. Use manual push mode to keep them
+- On iOS the Connect SDK turns the kill switch back on (seen with Swift Package
+  Manager and with CocoaPods) when it starts, whatever `killSwitchEnabled` says
+  (an SDK defect)
+- On Android with push on, the notification permission prompt cannot be
+  deferred yet: the plugin asks after start, and the SDK asks again on return
+  to the foreground while it is undecided
 - A notification arriving and being tapped has not been checked with a real push
   on a real device. Registration is checked on the Android emulator and the iOS
   simulator
@@ -139,7 +152,7 @@ Known issues
   a fake SDK, not against a real push
 - `iosVersion` and `useRelease` apply on iOS only to apps that use CocoaPods;
   with Swift Package Manager the npm package's `Package.swift` takes the newest
-  2.x from 2.2.35 (beta package) or 2.1.51 (public package)
+  2.x from 2.2.35 (beta package) or 2.3.4 (public package)
 - Native masking rules do not reach the page: the SDK sees the WebView as one
   control. Use `screenCaptureEnabled: false` to keep page content out of
   captures

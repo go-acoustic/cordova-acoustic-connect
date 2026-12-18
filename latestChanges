@@ -64,6 +64,13 @@ New features
 
 Bug fixes
 
+- Android: an app built with R8 minification now sends data. The plugin keeps
+  the constructors of the SDK services that Connect Android 11.2.7 creates by
+  reflection; before, the app logged "EOCore Library Error" and sent nothing.
+  It also keeps the SDK call that posts an identity signal at once, and its
+  own classes that Cordova creates by name, without which a minified app
+  stopped at launch. Cordova's own classes still need an app-side rule, such
+  as `-keep class org.apache.cordova.** { *; }`
 - iOS: the plugin defaults to the GA native SDK again, `AcousticConnect` 2.3.4
   or later
 - iOS: re-adding the plugin to an app with `"useRelease": false` no longer

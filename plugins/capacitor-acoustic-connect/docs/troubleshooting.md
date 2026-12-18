@@ -40,7 +40,7 @@ build reads `pushEnabled` when it builds. Run `npx cap sync` and rebuild. The bu
 `android/app/google-services.json` is missing.
 
 **The registration says `acceptPush: false` on Android.** The notification permission (Android 13 and later) has not been granted: the plugin asks
-once after the SDK has started. Ask with `AcousticConnect.push.requestPermission()`, or grant it in the app's settings; `getPermissionState()`
+once after the SDK has started, and an app cannot defer that prompt yet. Ask with `AcousticConnect.push.requestPermission()`, or grant it in the app's settings; `getPermissionState()`
 tells which it is.
 
 **On iOS the registration goes out with an empty token and no notification arrives.** The app has no `aps-environment` entitlement (the
@@ -75,8 +75,8 @@ extensions to the plugin's SDK. `npx acoustic-connect doctor` checks for it (`io
 spec repo: run `npx acoustic-connect setup-ios-pods`, which adds `go-acoustic/PodSpecs` as a source to `ios/App/Podfile`.
 
 **Taps and gestures on page elements are not logged on iOS.** They need the Connect iOS SDK 2.2.35 or later (2.3.4 or later of the
-release pod, which is the default with CocoaPods). With the public npm package on Swift Package Manager (it links `Connect-SP` from
-`2.1.51`) or an `iosVersion` below 2.2.35 nothing is logged.
+release pod and of `Connect-SP`). With an `iosVersion` below that, or the public npm package up to 1.2.4 on Swift Package Manager (compiled without
+the capture code, whatever `Connect-SP` it resolves), nothing is logged.
 
 **`pod install` says the specs "required a higher minimum deployment target".** The CocoaPods route needs iOS 15.1;
 Capacitor's template targets 15.0. Raise `platform :ios` in the Podfile and the project's deployment target to `15.1`.

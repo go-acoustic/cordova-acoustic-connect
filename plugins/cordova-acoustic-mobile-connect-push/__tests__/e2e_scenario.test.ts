@@ -86,7 +86,7 @@ describe('runScenario', () => {
         expect(api.logScreenViewContextUnload).toHaveBeenCalledWith('e2e_cart', 'e2e_checkout');
         expect(api.logDialogShowEvent).toHaveBeenCalledWith('e2e_dialog', 'Delete item?', 'alert');
         expect(api.logDialogButtonClickEvent).toHaveBeenCalledWith('e2e_dialog', 'Delete', 0);
-        expect(api.logScreenLayout).toHaveBeenCalledWith('e2e_checkout', 500);
+        expect(api.logScreenLayout).toHaveBeenCalledWith('e2e_requested_layout', 500);
         expect(api.logLocationUpdate).toHaveBeenCalledWith(52.52, 13.405);
         expect(api.flushQueues).toHaveBeenCalledTimes(1);
 

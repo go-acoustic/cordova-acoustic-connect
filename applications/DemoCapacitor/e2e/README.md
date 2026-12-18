@@ -24,7 +24,8 @@ npm run e2e:ios -- --phase screen-capture-off          # a capture phase
 - **Phases** (`--phase`, as in the Cordova demo): `default` (SDK defaults), `screen-capture-off`
   (`screenCaptureEnabled: false`) and `layout-config-off` (`layoutConfigIos` / `layoutConfigAndroid` with
   `CaptureLayoutOn: 0`; the report names only the iOS key, which is the Cordova row text): the screen views the app logs
-  itself stay, and no layout (type 10) is sent. The run puts the phase's settings into the swapped config; the report is
+  itself stay, and no automatic layout (type 10) is sent. The layout the scenario requests itself with `logScreenLayout`
+  (`e2e_requested_layout`) is still sent and not counted. The run puts the phase's settings into the swapped config; the report is
   `results-<platform>-<phase>.md`. Unlike Cordova, Android runs the capture-off phases too, and needs
   `--sdk-version 11.1.10-beta` or later: before that the plugin turns layout capture off itself, so "no layout" would
   prove nothing.

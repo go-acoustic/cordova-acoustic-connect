@@ -14,7 +14,8 @@ The SDK registers the device and shows the notifications itself; what the app ha
 3. The small icon of a notification must be white on transparent; a launcher icon crashes when the notification is shown, so it is never used.
    The plugin ships a default `ic_notification`. A drawable of that name in your app replaces it, and
    `androidNotificationIconResName` (or the `androidIconResName` option of `enable()`) names another.
-4. Android 13 and later ask for the `POST_NOTIFICATIONS` permission. The plugin asks once after the SDK has started; the app can ask itself with
+4. Android 13 and later ask for the `POST_NOTIFICATIONS` permission. The plugin asks once after the SDK has started, and the SDK asks again when
+   the app comes back to the foreground while it is not decided; an app cannot defer the prompt yet. The app can ask itself with
    `AcousticConnect.push.requestPermission()` and read the answer with `AcousticConnect.push.getPermissionState()` (`true`, `false`, or
    `null` when not asked yet). Until it is granted the registration says `acceptPush: false`.
 

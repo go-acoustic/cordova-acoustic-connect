@@ -45,7 +45,7 @@ build rejects `-beta` SDK versions, so pin a release version, or set `useRelease
 
 The plugin links the Connect iOS SDK either through Swift Package Manager or through CocoaPods; Capacitor 8 projects use Swift Package
 Manager by default. There are two builds of the SDK: the beta build (`2.2.35` or newer, the first that logs taps and gestures on page
-elements) and the release build (`2.1.51` or newer, which does not log them). Both float: CocoaPods and Swift Package Manager take the
+elements) and the release build (`2.3.4` or newer, the first release that logs them). Both float: CocoaPods and Swift Package Manager take the
 newest 2.x; `iosVersion` in the plugin block pins one in an app that uses CocoaPods.
 
 - **Swift Package Manager** (Capacitor's default): nothing to add; the npm package decides the build. The beta npm package depends on
@@ -101,7 +101,7 @@ const state = await AcousticConnect.push.getPermissionState(); // true, false, o
 **Screen views.** The whole app is one native screen, the WebView, so the SDK sees none of the page's navigation. Log each
 screen of the page (a tab, a route, a view inside one) as it is entered and left: when the user moves on, log the LOAD of
 the next screen, with the screen left as referrer, then the UNLOAD of the screen left, with the referrer it was entered with.
-Load first: on Android the SDK refuses an UNLOAD of the current screen. On Android the pattern needs the Connect Android SDK
+Load first, so the UNLOAD names a screen that is no longer the current one. On Android the pattern needs the Connect Android SDK
 11.1.12-beta or later (the plugin's default, 11.2.7 or later, has it): before it an UNLOAD renamed the current screen to
 the one left, and a LOAD of the screen just left was dropped as a repeat.
 
@@ -111,8 +111,9 @@ await AcousticConnect.logScreenViewContextLoad('Checkout', 'Cart');
 await AcousticConnect.logScreenViewContextUnload('Cart', 'Home');
 ```
 
-`setCurrentScreenName(name)` only names the screen that later events are attributed to: it logs no screen view, on Android or
-iOS. On Android, versions up to 1.1.11 logged a LOAD screen view for it; an app that relied on it logs that LOAD with
+`setCurrentScreenName(name)` only names the screen that later events are attributed to: it logs no screen view itself, on Android or
+iOS. On iOS it renames the screen on display, so the screen view and layout (with its screenshot) that the SDK logged when the WebView
+appeared go out under the new name. On Android, versions up to 1.1.11 logged a LOAD screen view for it; an app that relied on it logs that LOAD with
 `logScreenViewContextLoad`.
 
 See also: [configuration](docs/configuration.md), [push notifications](docs/push.md), [troubleshooting](docs/troubleshooting.md) and
@@ -319,8 +320,9 @@ flushQueues() => Promise<void>
 setCurrentScreenName(name: string) => Promise<void>
 ```
 
-Names the screen that later events are attributed to. It only names the screen and logs no screen view, on Android and iOS
-(on Android, versions up to 1.1.11 also logged a LOAD). A hybrid app logs each screen of its page (a tab, a route, a view inside
+Names the screen that later events are attributed to. It logs no screen view itself, on Android and iOS (on Android, versions
+up to 1.1.11 also logged a LOAD). On iOS it renames the screen on display, so the screen view and layout (with its screenshot)
+that the SDK logged when the WebView appeared go out under this name. A hybrid app logs each screen of its page (a tab, a route, a view inside
 one) itself: on a move, `logScreenViewContextLoad` for the next screen, then `logScreenViewContextUnload` for the one left.
 
 | Param      | Type                | Description                                                   |
@@ -379,6 +381,10 @@ logTextChangeEvent(controlId: string, options?: TextChangeOptions | undefined) =
 logSignal(values: SignalValues, level?: number | undefined) => Promise<void>
 ```
 
+Logs a Connect signal. Connect reads the signal's fields (`signalType` and the rest) at the top level of `values`. The sample
+app's nested payload (`signalContent: {...}`) only checks that nested JSON reaches the collector intact; Connect does not
+process a signal shaped that way.
+
 | Param        | Type                                                  |
 | ------------ | ----------------------------------------------------- |
 | **`values`** | <code><a href="#signalvalues">SignalValues</a></code> |
@@ -424,8 +430,8 @@ Logs that a screen of the page was entered. On a move, log it before the UNLOAD 
 logScreenViewContextUnload(logicalPageName: string, referrer?: string | null | undefined) => Promise<void>
 ```
 
-Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen: the Android SDK refuses an UNLOAD
-of the current screen.
+Logs that a screen of the page was left. On a move, log it after the LOAD of the next screen. The SDK sends the UNLOAD as given;
+it does not end the current screen.
 
 | Param                 | Type                        | Description                                                                        |
 | --------------------- | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -660,9 +666,7 @@ Log level of the plugin bridge.
 
 Construct a type with a set of properties K of type T
 
-<code>{
- [P in K]: T;
- }</code>
+<code>{ [P in K]: T; }</code>
 
 
 #### FlatValue
