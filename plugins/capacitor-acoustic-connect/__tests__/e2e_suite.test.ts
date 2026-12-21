@@ -97,7 +97,9 @@ describe('wire suite for the Capacitor plugin', () => {
   it('runs the capture-off phases on Android too: the same screen views, no layout', () => {
     const rows: Row[] = buildSuite({ platform: 'android', phase: 'screen-capture-off' });
     const ios: Row[] = buildSuite({ platform: 'ios', phase: 'screen-capture-off' });
-    expect(rows.find((r) => r.check === 'type-absent' && r.type === 10)?.exceptLayoutNames).toEqual([scenario.EXPLICIT_LAYOUT_NAME]);
+    expect(rows.find((r) => r.check === 'type-absent' && r.type === 10)?.exceptLayoutNames).toEqual([
+      scenario.EXPLICIT_LAYOUT_NAME,
+    ]);
     expect(rows.every((r) => r.check === 'screenview-present' || r.check === 'type-absent')).toBe(true);
     expect(rows.map((r) => r.name)).toEqual(ios.map((r) => r.name));
   });

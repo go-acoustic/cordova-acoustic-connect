@@ -131,9 +131,11 @@ Known issues
   `ScreenCaptureEnabled: false` to keep page content out of captures
 - `layoutConfigAndroid` replaces the Android SDK's whole layout config; the
   effect of layout rules on Android has not been verified
-- On Android the SDK drops a screen view whose screen name is still queued, so
+- On Android with an SDK before 11.2.7, such as a pinned 11.1.17, the SDK
+  drops a screen view whose screen name is still queued, so
   `logScreenViewContextUnload` for the screen just loaded rejects with
-  `ACOUSTIC_INTERNAL_ERROR`; unload the previous screen instead
+  `ACOUSTIC_INTERNAL_ERROR`; unload the previous screen instead. The defaults
+  (11.2.7 or later) send it
 - `logCustomEvent` values are nested under `data.value` on iOS but flat on
   Android, and a `logSignal` payload under `signal.data.value` on iOS but at the
   root of `signal` on Android; `logSignal` drops a top-level number on Android
@@ -141,3 +143,5 @@ Known issues
   `useRelease: false`, send it)
 - On iOS `logExceptionEvent` reports `stackTrace: (null)` and carries the stack
   text in `data.stacktrace`
+- Session replay of the page is not available: screenshots show the WebView
+  as a grey area

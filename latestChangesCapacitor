@@ -80,14 +80,6 @@ New features
 
 Bug fixes
 
-- Android: an app built with R8 minification now sends data. The plugin keeps
-  the constructors of the SDK services that Connect Android 11.2.7 creates by
-  reflection, and `Tealeaf.flushAll`, which the plugin calls by reflection to
-  post the queue at once. Up to 1.2.4 the app logged "EOCore Library Error" and
-  sent nothing
-- iOS: the public npm package on Swift Package Manager now logs taps and
-  gestures on page elements. It links `Connect-SP` from 2.3.4 with the capture
-  code; up to 1.2.4 it linked 2.1.51 and was compiled without it
 - iOS: tapping a push notification that launched a killed app now runs its
   action (open URL, open dialer) in automatic push mode when the SDK is started
   by `enable()` from the page (`autoEnable: false`, or no keys in the plugin
@@ -98,6 +90,14 @@ Bug fixes
   handling still receives the tap meanwhile. Nothing is kept in manual push mode
   or when push is off. An app that starts the SDK from the config was not
   affected
+- Android: an app built with R8 minification now sends data. The plugin keeps
+  the constructors of the SDK services that Connect Android 11.2.7 creates by
+  reflection, and `Tealeaf.flushAll`, which the plugin calls by reflection to
+  post the queue at once. Up to 1.2.4 the app logged "EOCore Library Error" and
+  sent nothing
+- iOS: the public npm package on Swift Package Manager now logs taps and
+  gestures on page elements. It links `Connect-SP` from 2.3.4 with the capture
+  code; up to 1.2.4 it linked 2.1.51 and was compiled without it
 - Android: after a push had started the app's process (a killed app), the SDK
   could not post any event once the page loaded: the posts failed and the queue
   was only sent after the process restarted. Capacitor's cookie handler, which
@@ -137,9 +137,9 @@ Known issues
   takes the place of Capacitor's notification router, so Capacitor's push and
   local-notification events (such as `pushNotificationActionPerformed`) do not
   reach the app. Use manual push mode to keep them
-- On iOS the Connect SDK turns the kill switch back on (seen with Swift Package
-  Manager and with CocoaPods) when it starts, whatever `killSwitchEnabled` says
-  (an SDK defect)
+- On iOS the Connect SDK's server-side kill switch check decides when it starts
+  (Swift Package Manager and CocoaPods alike), whatever `killSwitchEnabled` says.
+  This is by design. With no network at launch, the SDK stays off for that launch
 - On Android with push on, the notification permission prompt cannot be
   deferred yet: the plugin asks after start, and the SDK asks again on return
   to the foreground while it is undecided
@@ -156,6 +156,8 @@ Known issues
 - Native masking rules do not reach the page: the SDK sees the WebView as one
   control. Use `screenCaptureEnabled: false` to keep page content out of
   captures
+- Session replay of the page is not available: screenshots show the WebView
+  as a grey area
 - With Swift Package Manager the app needs a Run Script build phase that copies
   `ConnectResources.bundle` into the app root; without it the SDK sends only part
   of its data (see the README)

@@ -185,7 +185,8 @@ runs them anyway, which suits a CI gate. A failed check makes the exit code 1; a
   `masked: false`. The same applies to anything else you send in an event or signal: it goes as you give it.
 - **Native masking rules do not reach the page.** The SDK sees the WebView as one control. On Android the layout
   lists it with its position and state and nothing from the page (no text, no inputs).
-- **iOS sends a screenshot** of the screen with the layout, and the screenshot shows what the WebView renders.
+- **iOS sends a screenshot** of the screen with the layout, and the WebView is a grey area in it (seen with
+  Connect-SP 2.3.9): the page's content is not in the screenshot. Session replay of the page is not available.
   `screenCaptureEnabled: false` turns the layout and the screenshot off while screen views and events keep flowing
   (checked on an iOS simulator). Set it for screens that show sensitive content.
 
