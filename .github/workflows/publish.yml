@@ -50,7 +50,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: static-ip-review
+    runs-on: ubuntu-latest
     # Only publish from the public repository — inert everywhere else.
     if: github.repository == 'go-acoustic/cordova-acoustic-connect'
     timeout-minutes: 15
